@@ -55,7 +55,7 @@ export function AppLayout({ activePage, children }: AppLayoutProps) {
       <aside className="sidebar" aria-label="Main navigation">
         <Link className="brand" to="/dashboard" aria-label="WakePulse dashboard">
           <span className="brand-mark" aria-hidden="true">
-            <img src="/Logo_Round.png" alt="" />
+            <img src="/LOGO_D.png" alt="" />
           </span>
           <span className="brand-name">wakepulse</span>
         </Link>

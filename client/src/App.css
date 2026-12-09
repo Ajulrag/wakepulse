@@ -39,18 +39,16 @@
   display: grid;
   width: 42px;
   height: 42px;
+  flex: 0 0 auto;
   place-items: center;
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 18%), 0 8px 20px rgb(17 155 146 / 25%);
-  background: linear-gradient(145deg, #2be1d1, #0a7a8f);
+  background: transparent;
 }
 
 .brand-mark img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .brand-name {
@@ -4701,8 +4699,6 @@ html[data-theme='dark'] .settings-panel {
 .brand-mark {
   width: 38px;
   height: 38px;
-  border-radius: 11px;
-  box-shadow: 0 8px 18px rgb(4 163 146 / 18%);
 }
 
 .brand-name {

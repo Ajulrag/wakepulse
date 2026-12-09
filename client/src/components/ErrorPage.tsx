@@ -53,7 +53,7 @@ export function ErrorPage({
       <div className="error-page-toolbar">
         <a className="error-page-brand" href="/" aria-label="WakePulse home">
           <span className="error-page-brand-mark" aria-hidden="true">
-            <img src="/Logo_Round.png" alt="" />
+            <img src="/LOGO_D.png" alt="" />
           </span>
           <span>wakepulse</span>
         </a>
