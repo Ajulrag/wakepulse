@@ -13,6 +13,11 @@ import {
 } from '../api/admin'
 import { ApiRequestError } from '../api/request'
 import { AppLayout } from '../components/AppLayout'
+import {
+  AdminFleetBreakdown,
+  AdminPlatformChecksChart,
+  AdminVisitorAnalyticsChart,
+} from '../components/AdminAnalyticsCharts'
 import { useAuth } from '../context/useAuth'
 import type {
   AdminDashboardData,
@@ -61,57 +66,6 @@ function MetricCard({
       <strong>{value.toLocaleString()}</strong>
       <span className="admin-metric-detail">{detail}</span>
     </article>
-  )
-}
-
-function VisitorChart({ analytics }: { analytics: VisitorAnalytics }) {
-  const maxViews = Math.max(
-    1,
-    ...analytics.daily.map((day) => day.pageViews),
-  )
-
-  return (
-    <section className="admin-panel" aria-labelledby="traffic-chart-title">
-      <div className="admin-panel-heading">
-        <div>
-          <h2 id="traffic-chart-title">Visitor activity</h2>
-          <p>Daily page views and unique anonymous sessions</p>
-        </div>
-        <span className="admin-period-label">Last {analytics.days} days</span>
-      </div>
-      <div
-        className="admin-chart"
-        role="img"
-        aria-label="Daily page views chart"
-        style={{
-          gridTemplateColumns: `repeat(${analytics.daily.length}, minmax(18px, 1fr))`,
-        }}
-      >
-        {analytics.daily.map((day) => (
-          <div className="admin-chart-column" key={day.date}>
-            <span className="admin-chart-value">{day.pageViews}</span>
-            <div className="admin-chart-track">
-              <span
-                className="admin-chart-bar"
-                style={{
-                  height: `${Math.max(4, (day.pageViews / maxViews) * 100)}%`,
-                }}
-              />
-            </div>
-            <span className="admin-chart-date">
-              {new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, {
-                month: 'short',
-                day: 'numeric',
-              })}
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className="admin-chart-legend">
-        <span><i className="admin-chart-legend-dot" /> Page views</span>
-        <span>{analytics.uniqueVisitors.toLocaleString()} unique sessions</span>
-      </div>
-    </section>
   )
 }
 
@@ -432,41 +386,64 @@ export function AdminPage() {
                 tone="blue"
               />
               <MetricCard
-                label="Visitor sessions"
-                value={dashboard.analytics.uniqueVisitors}
-                detail={`Last ${dashboard.analytics.days} days`}
+                label="Checks (24h)"
+                value={dashboard.monitoring.checks24h}
+                detail={
+                  dashboard.monitoring.checks24h > 0
+                    ? `${dashboard.monitoring.uptime24h}% pass rate`
+                    : `${dashboard.analytics.uniqueVisitors.toLocaleString()} visitor sessions`
+                }
                 tone="amber"
               />
             </section>
-            <div className="admin-overview-grid">
-              <VisitorChart analytics={dashboard.analytics} />
-              <section className="admin-panel" aria-labelledby="admin-health-title">
-                <div className="admin-panel-heading">
-                  <div>
-                    <h2 id="admin-health-title">Service health</h2>
-                    <p>Current state across all customer services</p>
-                  </div>
-                </div>
-                <div className="admin-health-list">
-                  <div><span className="admin-health-dot admin-health-dot--online" />Online<strong>{dashboard.overview.onlineServices}</strong></div>
-                  <div><span className="admin-health-dot admin-health-dot--offline" />Offline<strong>{dashboard.overview.offlineServices}</strong></div>
-                  <div><span className="admin-health-dot admin-health-dot--disabled" />Disabled<strong>{dashboard.overview.disabledServices}</strong></div>
-                </div>
-                <div className="admin-top-pages">
-                  <h3>Popular pages</h3>
-                  {dashboard.analytics.topPages.length === 0 ? (
-                    <p>No visitor activity recorded yet.</p>
-                  ) : (
-                    dashboard.analytics.topPages.map((item) => (
-                      <div key={item.path}>
-                        <code>{item.path}</code>
-                        <strong>{item.pageViews.toLocaleString()}</strong>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </section>
+            <div className="analytics-grid analytics-grid--two">
+              <AdminPlatformChecksChart monitoring={dashboard.monitoring} />
+              <AdminVisitorAnalyticsChart analytics={dashboard.analytics} />
             </div>
+            <AdminFleetBreakdown
+              overview={dashboard.overview}
+              monitoring={dashboard.monitoring}
+            />
+            <section className="admin-panel" aria-labelledby="admin-top-pages-title">
+              <div className="admin-panel-heading">
+                <div>
+                  <h2 id="admin-top-pages-title">Popular pages</h2>
+                  <p>Top visited routes over the last {dashboard.analytics.days} days</p>
+                </div>
+                <span className="admin-period-label">
+                  {dashboard.analytics.pageViews.toLocaleString()} total views
+                </span>
+              </div>
+              {dashboard.analytics.topPages.length === 0 ? (
+                <p className="admin-empty-copy">No visitor activity recorded yet.</p>
+              ) : (
+                <div className="analytics-bar-list" style={{ marginTop: 16 }}>
+                  {dashboard.analytics.topPages.map((item) => {
+                    const share =
+                      dashboard.analytics.pageViews > 0
+                        ? Math.round((item.pageViews / dashboard.analytics.pageViews) * 100)
+                        : 0
+                    return (
+                      <div className="analytics-bar-row" key={item.path}>
+                        <div className="analytics-bar-meta">
+                          <code className="analytics-bar-name">{item.path}</code>
+                          <span className="analytics-bar-numbers">
+                            <span>{share}%</span>
+                            <strong>{item.pageViews.toLocaleString()}</strong>
+                          </span>
+                        </div>
+                        <div className="analytics-bar-track">
+                          <div
+                            className="analytics-bar-fill"
+                            style={{ width: `${Math.max(4, share)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
             <p className="admin-privacy-note">
               Analytics use temporary anonymous session IDs and normalized page paths.
               IP addresses, account identities, and URL query strings are not stored.
@@ -677,7 +654,7 @@ export function AdminPage() {
               <MetricCard label="Page views" value={analytics.pageViews} detail="Recorded page navigations" tone="blue" />
               <MetricCard label="Tracked pages" value={analytics.topPages.length} detail="Top pages in this period" tone="violet" />
             </section>
-            <VisitorChart analytics={analytics} />
+            <AdminVisitorAnalyticsChart analytics={analytics} />
             <section className="admin-panel admin-top-pages-panel">
               <div className="admin-panel-heading">
                 <div><h2>Most visited pages</h2><p>Aggregated page views for the selected period</p></div>
@@ -685,14 +662,30 @@ export function AdminPage() {
               {analytics.topPages.length === 0 ? (
                 <p className="admin-empty-copy">No visitor activity recorded yet.</p>
               ) : (
-                <div className="admin-top-pages">
-                  {analytics.topPages.map((item, index) => (
-                    <div key={item.path}>
-                      <span className="admin-page-rank">{index + 1}</span>
-                      <code>{item.path}</code>
-                      <strong>{item.pageViews.toLocaleString()}</strong>
-                    </div>
-                  ))}
+                <div className="analytics-bar-list" style={{ marginTop: 16 }}>
+                  {analytics.topPages.map((item) => {
+                    const share =
+                      analytics.pageViews > 0
+                        ? Math.round((item.pageViews / analytics.pageViews) * 100)
+                        : 0
+                    return (
+                      <div className="analytics-bar-row" key={item.path}>
+                        <div className="analytics-bar-meta">
+                          <code className="analytics-bar-name">{item.path}</code>
+                          <span className="analytics-bar-numbers">
+                            <span>{share}%</span>
+                            <strong>{item.pageViews.toLocaleString()}</strong>
+                          </span>
+                        </div>
+                        <div className="analytics-bar-track">
+                          <div
+                            className="analytics-bar-fill"
+                            style={{ width: `${Math.max(4, share)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </section>

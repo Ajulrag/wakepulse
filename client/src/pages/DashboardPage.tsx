@@ -13,6 +13,10 @@ import {
   DashboardMonitoringStatisticsSkeleton,
 } from '../components/DashboardMonitoringStatistics'
 import {
+  DashboardAnalyticsCharts,
+  DashboardAnalyticsChartsSkeleton,
+} from '../components/DashboardAnalyticsCharts'
+import {
   DashboardRecentActivity,
   DashboardRecentActivitySkeleton,
 } from '../components/DashboardRecentActivity'
@@ -182,11 +186,21 @@ export function DashboardPage() {
           </section>
 
           {requestState.status === 'loading' && (
-            <DashboardMonitoringStatisticsSkeleton />
+            <>
+              <DashboardMonitoringStatisticsSkeleton />
+              <DashboardAnalyticsChartsSkeleton />
+            </>
           )}
 
           {requestState.status === 'success' && (
-            <DashboardMonitoringStatistics stats={requestState.dashboard.stats} />
+            <>
+              <DashboardMonitoringStatistics stats={requestState.dashboard.stats} />
+              <DashboardAnalyticsCharts
+                summary={requestState.dashboard.summary}
+                stats={requestState.dashboard.stats}
+                activity={requestState.dashboard.activity}
+              />
+            </>
           )}
 
           <div className="dashboard-detail-grid">

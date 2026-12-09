@@ -17,9 +17,43 @@ export interface VisitorAnalytics {
   topPages: Array<{ path: string; pageViews: number }>
 }
 
+export interface AdminDailyCheckPoint {
+  date: string
+  total: number
+  success: number
+  failed: number
+  avgResponseTime: number | null
+}
+
+export interface AdminProviderMetric {
+  provider: string
+  total: number
+  online: number
+  offline: number
+}
+
+export interface AdminMonitoringAnalytics {
+  days: number
+  totalChecks: number
+  checks24h: number
+  successfulChecks24h: number
+  failedChecks24h: number
+  uptime24h: number
+  averageResponseTime24h: number | null
+  statusBreakdown: {
+    success: number
+    failed: number
+    timeout: number
+    error: number
+  }
+  dailyChecks: AdminDailyCheckPoint[]
+  providerBreakdown: AdminProviderMetric[]
+}
+
 export interface AdminDashboardData {
   overview: AdminOverview
   analytics: VisitorAnalytics
+  monitoring: AdminMonitoringAnalytics
 }
 
 export interface AdminUser {

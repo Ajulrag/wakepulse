@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 
 import {
   deleteAdminService,
+  getAdminMonitoringAnalytics,
   getAdminOverview,
   listAdminServices,
   listAdminUsers,
@@ -50,12 +51,13 @@ export async function getAdminDashboard(
   res: Response,
 ): Promise<void> {
   try {
-    const [overview, analytics] = await Promise.all([
+    const [overview, analytics, monitoring] = await Promise.all([
       getAdminOverview(),
       getVisitorAnalytics(14),
+      getAdminMonitoringAnalytics(14),
     ]);
 
-    res.status(200).json({ success: true, overview, analytics });
+    res.status(200).json({ success: true, overview, analytics, monitoring });
   } catch (error) {
     console.error("Get admin dashboard error:", error);
     res.status(500).json({

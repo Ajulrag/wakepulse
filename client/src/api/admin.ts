@@ -1,6 +1,7 @@
 import { ApiRequestError, requestJson } from './request'
 import type {
   AdminDashboardData,
+  AdminMonitoringAnalytics,
   AdminOverview,
   AdminPage,
   AdminService,
@@ -92,6 +93,51 @@ function isAdminEmailSettings(value: unknown): value is AdminEmailSettings {
   )
 }
 
+function isMonitoringAnalytics(value: unknown): value is AdminMonitoringAnalytics {
+  if (!isRecord(value)) {
+    return false
+  }
+
+  const statuses = value.statusBreakdown
+  return (
+    Number.isInteger(value.days) &&
+    Number.isInteger(value.totalChecks) &&
+    Number.isInteger(value.checks24h) &&
+    Number.isInteger(value.successfulChecks24h) &&
+    Number.isInteger(value.failedChecks24h) &&
+    typeof value.uptime24h === 'number' &&
+    Number.isFinite(value.uptime24h) &&
+    (value.averageResponseTime24h === null ||
+      (typeof value.averageResponseTime24h === 'number' &&
+        Number.isFinite(value.averageResponseTime24h))) &&
+    isRecord(statuses) &&
+    ['success', 'failed', 'timeout', 'error'].every((key) =>
+      Number.isInteger(statuses[key]),
+    ) &&
+    Array.isArray(value.dailyChecks) &&
+    value.dailyChecks.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.date === 'string' &&
+        Number.isInteger(item.total) &&
+        Number.isInteger(item.success) &&
+        Number.isInteger(item.failed) &&
+        (item.avgResponseTime === null ||
+          (typeof item.avgResponseTime === 'number' &&
+            Number.isFinite(item.avgResponseTime))),
+    ) &&
+    Array.isArray(value.providerBreakdown) &&
+    value.providerBreakdown.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.provider === 'string' &&
+        Number.isInteger(item.total) &&
+        Number.isInteger(item.online) &&
+        Number.isInteger(item.offline),
+    )
+  )
+}
+
 function invalidResponse(): ApiRequestError {
   return new ApiRequestError(
     'The WakePulse API returned an unexpected admin response.',
@@ -135,10 +181,18 @@ export async function getAdminDashboard(
   const record = requireRecord(
     await requestJson('/api/admin/overview', { signal }),
   )
-  if (!isOverview(record.overview) || !isVisitorAnalytics(record.analytics)) {
+  if (
+    !isOverview(record.overview) ||
+    !isVisitorAnalytics(record.analytics) ||
+    !isMonitoringAnalytics(record.monitoring)
+  ) {
     throw invalidResponse()
   }
-  return { overview: record.overview, analytics: record.analytics }
+  return {
+    overview: record.overview,
+    analytics: record.analytics,
+    monitoring: record.monitoring,
+  }
 }
 
 export async function getAdminAnalytics(
