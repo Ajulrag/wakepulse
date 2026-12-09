@@ -172,12 +172,16 @@ export function NotificationBell() {
                 type="button"
                 className="notification-icon-action"
                 aria-label="Refresh notifications"
+                title="Refresh notifications"
+                disabled={isLoading || pendingId !== null}
                 onClick={() => {
                   setIsLoading(true)
                   void loadInbox().finally(() => setIsLoading(false))
                 }}
               >
-                ↻
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="M16.2 8.2A6.5 6.5 0 0 0 4.6 6.2L3 8m0 0V4.5M3 8h3.5M3.8 11.8A6.5 6.5 0 0 0 15.4 13.8L17 12m0 0v3.5M17 12h-3.5" />
+                </svg>
               </button>
               {inbox.unreadCount > 0 && (
                 <button
@@ -208,39 +212,43 @@ export function NotificationBell() {
                       : 'notification-item notification-item--unread'
                   }
                 >
-                  <Link
-                    to={`/services/${encodeURIComponent(notification.serviceId)}`}
-                    className="notification-item-link"
-                    onClick={() => {
-                      void handleMarkRead(notification)
-                      setIsOpen(false)
-                    }}
-                  >
-                    <span
-                      className={`notification-event-dot notification-event-dot--${notification.event}`}
-                      aria-hidden="true"
-                    />
-                    <span className="notification-item-copy">
-                      <strong>{notification.message}</strong>
-                      {notification.error && <small>{notification.error}</small>}
+                  <div className="notification-item-body">
+                    <Link
+                      to={`/services/${encodeURIComponent(notification.serviceId)}`}
+                      className="notification-item-link"
+                      onClick={() => {
+                        void handleMarkRead(notification)
+                        setIsOpen(false)
+                      }}
+                    >
+                      <span
+                        className={`notification-event-dot notification-event-dot--${notification.event}`}
+                        aria-hidden="true"
+                      />
+                      <span className="notification-item-copy">
+                        <strong>{notification.message}</strong>
+                        {notification.error && <small>{notification.error}</small>}
+                      </span>
+                      {!notification.readAt && (
+                        <span className="notification-unread-dot" aria-label="Unread" />
+                      )}
+                    </Link>
+                    <div className="notification-item-meta">
                       <time dateTime={notification.createdAt}>
                         {formatNotificationTime(notification.createdAt)}
                       </time>
-                    </span>
-                    {!notification.readAt && (
-                      <span className="notification-unread-dot" aria-label="Unread" />
-                    )}
-                  </Link>
-                  {!notification.readAt && (
-                    <button
-                      type="button"
-                      className="notification-mark-one"
-                      disabled={pendingId !== null}
-                      onClick={() => void handleMarkRead(notification)}
-                    >
-                      Mark read
-                    </button>
-                  )}
+                      {!notification.readAt && (
+                        <button
+                          type="button"
+                          className="notification-mark-one"
+                          disabled={pendingId !== null}
+                          onClick={() => void handleMarkRead(notification)}
+                        >
+                          Mark read
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>

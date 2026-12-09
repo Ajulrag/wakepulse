@@ -4738,6 +4738,8 @@ html[data-theme='dark'] .settings-panel {
 }
 
 .topbar {
+  position: relative;
+  z-index: 40;
   height: 62px;
   padding: 0 36px;
   border-bottom-color: #e7edf2;
