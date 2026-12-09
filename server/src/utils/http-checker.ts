@@ -1,7 +1,6 @@
-import { request as httpRequest, Agent as HttpAgent } from "node:http";
-import { request as httpsRequest, Agent as HttpsAgent } from "node:https";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import type { HttpMethod } from "../types/database.js";
-import { SCHEDULER_MAX_CONCURRENCY } from "../config/scheduler.js";
 import { buildSafeTargetUrl } from "./url-security.js";
 
 export interface HttpCheckResult {
@@ -18,29 +17,62 @@ interface HttpCheckInput {
   timeoutSeconds: number;
 }
 
-const agentOptions = {
-  keepAlive: true,
-  maxSockets: SCHEDULER_MAX_CONCURRENCY,
-  maxTotalSockets: SCHEDULER_MAX_CONCURRENCY,
-  maxFreeSockets: Math.min(SCHEDULER_MAX_CONCURRENCY, 5),
-};
-
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const RESPONSE_DRAIN_TIMEOUT_MS = 1_000;
+const TRANSIENT_RETRY_DELAY_MS = 150;
+const MIN_MULTI_ADDRESS_TIMEOUT_MS = 1_500;
+const MIN_RETRY_REMAINING_MS = 1_000;
+
 const RETRYABLE_CONNECTION_ERRORS = new Set([
   "ECONNREFUSED",
   "EHOSTUNREACH",
   "ENETUNREACH",
   "EADDRNOTAVAIL",
+  "ECONNRESET",
+  "EPIPE",
+  "ECONNABORTED",
+  "ETIMEDOUT",
 ]);
 
-const httpAgent = new HttpAgent(agentOptions);
-const httpsAgent = new HttpsAgent(agentOptions);
+const TRANSIENT_SOCKET_ERRORS = new Set([
+  "ECONNRESET",
+  "EPIPE",
+  "ECONNABORTED",
+  "CONNECTION_CLOSED",
+]);
+
+function extractNetworkErrorCode(result: HttpCheckResult): string | null {
+  if (result.status !== "error" || !result.error?.startsWith("NETWORK_ERROR:")) {
+    return null;
+  }
+
+  return result.error.slice("NETWORK_ERROR:".length);
+}
+
+function shouldFallbackToNextAddress(result: HttpCheckResult): boolean {
+  if (result.status === "timeout") {
+    return true;
+  }
+
+  const code = extractNetworkErrorCode(result);
+  return code !== null && RETRYABLE_CONNECTION_ERRORS.has(code);
+}
+
+function isTransientSocketFailure(result: HttpCheckResult): boolean {
+  const code = extractNetworkErrorCode(result);
+  return code !== null && TRANSIENT_SOCKET_ERRORS.has(code);
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export async function checkHttpEndpoint(
   input: HttpCheckInput,
 ): Promise<HttpCheckResult> {
   const startedAt = performance.now();
+  const totalBudgetMs = Math.max(100, input.timeoutSeconds * 1000);
+  const deadlineAt = startedAt + totalBudgetMs;
 
   let target: Awaited<ReturnType<typeof buildSafeTargetUrl>>;
 
@@ -65,23 +97,58 @@ export async function checkHttpEndpoint(
 
   let lastResult: HttpCheckResult | null = null;
 
-  for (const address of target.addresses) {
+  for (let index = 0; index < target.addresses.length; index += 1) {
+    const remainingMs = Math.round(deadlineAt - performance.now());
+    if (remainingMs <= 0) {
+      break;
+    }
+
+    const remainingAddresses = target.addresses.length - index;
+    const attemptTimeoutMs =
+      remainingAddresses > 1
+        ? Math.min(
+            remainingMs,
+            Math.max(
+              Math.min(MIN_MULTI_ADDRESS_TIMEOUT_MS, remainingMs),
+              Math.floor(remainingMs / remainingAddresses),
+            ),
+          )
+        : remainingMs;
+
     const result = await checkAddress(
       target.url,
-      address,
+      target.addresses[index]!,
       input,
       startedAt,
+      attemptTimeoutMs,
     );
 
-    if (
-      result.status !== "error" ||
-      !result.error?.startsWith("NETWORK_ERROR:") ||
-      !RETRYABLE_CONNECTION_ERRORS.has(result.error.slice("NETWORK_ERROR:".length))
-    ) {
+    if (!shouldFallbackToNextAddress(result)) {
       return result;
     }
 
     lastResult = result;
+  }
+
+  if (
+    lastResult &&
+    isTransientSocketFailure(lastResult) &&
+    target.addresses[0]
+  ) {
+    const remainingBeforeDelay = deadlineAt - performance.now();
+    if (remainingBeforeDelay > MIN_RETRY_REMAINING_MS) {
+      await delay(TRANSIENT_RETRY_DELAY_MS);
+      const remainingAfterDelay = Math.round(deadlineAt - performance.now());
+      if (remainingAfterDelay > 200) {
+        return checkAddress(
+          target.url,
+          target.addresses[0],
+          input,
+          startedAt,
+          remainingAfterDelay,
+        );
+      }
+    }
   }
 
   return (
@@ -99,6 +166,7 @@ function checkAddress(
   address: { address: string; family: 4 | 6 },
   input: HttpCheckInput,
   startedAt: number,
+  timeoutMs: number,
 ): Promise<HttpCheckResult> {
   return new Promise((resolve) => {
     let settled = false;
@@ -116,7 +184,13 @@ function checkAddress(
       url,
       {
         method: input.method,
-        agent: url.protocol === "https:" ? httpsAgent : httpAgent,
+        // Always open a fresh socket per check so idle keep-alive sockets closed
+        // by upstream servers/proxies cannot trigger ECONNRESET on later polls.
+        agent: false,
+        headers: {
+          Connection: "close",
+          "User-Agent": "WakePulse-Monitor/1.0",
+        },
         lookup: (_hostname, options, callback) => {
           if (typeof options === "object" && options.all) {
             callback(null, [address]);
@@ -163,7 +237,7 @@ function checkAddress(
 
     timeout = setTimeout(() => {
       request.destroy(new Error("Request timed out"));
-    }, input.timeoutSeconds * 1000);
+    }, Math.max(50, timeoutMs));
 
     request.on("error", (error: NodeJS.ErrnoException) => {
       const code = error.code;
@@ -180,6 +254,15 @@ function checkAddress(
           : code && /^[A-Z0-9_]{2,40}$/.test(code)
             ? `NETWORK_ERROR:${code}`
             : "NETWORK_ERROR:UNKNOWN",
+      });
+    });
+
+    request.on("close", () => {
+      finish({
+        status: "error",
+        statusCode: null,
+        responseTime: Math.round(performance.now() - startedAt),
+        error: "NETWORK_ERROR:CONNECTION_CLOSED",
       });
     });
 
