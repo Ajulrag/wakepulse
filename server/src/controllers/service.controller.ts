@@ -445,12 +445,14 @@ export async function getServiceSummaryController(
       window !== "30d"
     ) {
       return res.status(400).json({
+        success: false,
         message: "Invalid monitoring window. Use 24h, 7d, or 30d.",
       });
     }
 
     if (!req.auth) {
       return res.status(401).json({
+        success: false,
         message: "Authentication required",
       });
     }
@@ -463,17 +465,20 @@ export async function getServiceSummaryController(
 
     if (!summary) {
       return res.status(404).json({
+        success: false,
         message: "Service not found",
       });
     }
 
     return res.status(200).json({
+      success: true,
       summary,
     });
   } catch (error) {
     console.error("Get service summary error:", error);
 
     return res.status(500).json({
+      success: false,
       message: "Failed to get service summary",
     });
   }

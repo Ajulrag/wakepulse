@@ -13,6 +13,7 @@ import {
 } from '../api/admin'
 import { ApiRequestError } from '../api/request'
 import { AppLayout } from '../components/AppLayout'
+import '../components/DataTable.css'
 import {
   AdminFleetBreakdown,
   AdminPlatformChecksChart,
@@ -31,6 +32,28 @@ import '../App.css'
 import './AdminPage.css'
 
 type AdminTab = 'overview' | 'users' | 'services' | 'analytics' | 'email'
+type UserSortColumn = 'name' | 'role' | 'isActive' | 'createdAt'
+type ServiceSortColumn = 'name' | 'ownerName' | 'status' | 'enabled' | 'lastCheckedAt'
+type SortDirection = 'asc' | 'desc'
+
+function AdminSortIcon({
+  active,
+  direction,
+}: {
+  active: boolean
+  direction: SortDirection
+}) {
+  return (
+    <svg
+      className={`wp-table-sort-icon${active ? ' wp-table-sort-icon--active' : ''}`}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      {direction === 'asc' ? <path d="m4 10 4-4 4 4" /> : <path d="m4 6 4 4 4-4" />}
+    </svg>
+  )
+}
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
@@ -122,6 +145,14 @@ export function AdminPage() {
   const [emailNotice, setEmailNotice] = useState('')
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'admin' | 'user'>('all')
+  const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'active' | 'suspended'>('all')
+  const [userSortColumn, setUserSortColumn] = useState<UserSortColumn>('createdAt')
+  const [userSortDirection, setUserSortDirection] = useState<SortDirection>('desc')
+  const [serviceHealthFilter, setServiceHealthFilter] = useState<'all' | 'online' | 'offline' | 'disabled' | 'unknown'>('all')
+  const [serviceMonitoringFilter, setServiceMonitoringFilter] = useState<'all' | 'enabled' | 'disabled'>('all')
+  const [serviceSortColumn, setServiceSortColumn] = useState<ServiceSortColumn>('name')
+  const [serviceSortDirection, setServiceSortDirection] = useState<SortDirection>('asc')
   const [analyticsDays, setAnalyticsDays] = useState(14)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -192,6 +223,108 @@ export function AdminPage() {
     void load()
     return () => controller.abort()
   }, [tab, page, search, analyticsDays, refreshKey, refreshUser])
+
+  const filteredUsers = useMemo(() => {
+    const list = (users?.items ?? []).filter((user) => {
+      if (userRoleFilter !== 'all' && user.role !== userRoleFilter) {
+        return false
+      }
+      if (
+        userStatusFilter !== 'all' &&
+        user.isActive !== (userStatusFilter === 'active')
+      ) {
+        return false
+      }
+      return true
+    })
+
+    const sorted = [...list]
+    sorted.sort((left, right) => {
+      let comparison = 0
+      switch (userSortColumn) {
+        case 'name':
+          comparison = left.name.localeCompare(right.name)
+          break
+        case 'role':
+          comparison = left.role.localeCompare(right.role)
+          break
+        case 'isActive':
+          comparison = Number(left.isActive) - Number(right.isActive)
+          break
+        case 'createdAt':
+          comparison =
+            new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime()
+          break
+      }
+      return userSortDirection === 'asc' ? comparison : -comparison
+    })
+    return sorted
+  }, [userRoleFilter, userSortColumn, userSortDirection, userStatusFilter, users])
+
+  const filteredAdminServices = useMemo(() => {
+    const list = (services?.items ?? []).filter((service) => {
+      if (serviceHealthFilter !== 'all' && service.status !== serviceHealthFilter) {
+        return false
+      }
+      if (
+        serviceMonitoringFilter !== 'all' &&
+        service.enabled !== (serviceMonitoringFilter === 'enabled')
+      ) {
+        return false
+      }
+      return true
+    })
+
+    const sorted = [...list]
+    sorted.sort((left, right) => {
+      let comparison = 0
+      switch (serviceSortColumn) {
+        case 'name':
+          comparison = left.name.localeCompare(right.name)
+          break
+        case 'ownerName':
+          comparison = left.ownerName.localeCompare(right.ownerName)
+          break
+        case 'status':
+          comparison = left.status.localeCompare(right.status)
+          break
+        case 'enabled':
+          comparison = Number(left.enabled) - Number(right.enabled)
+          break
+        case 'lastCheckedAt':
+          comparison =
+            (left.lastCheckedAt ? new Date(left.lastCheckedAt).getTime() : -1) -
+            (right.lastCheckedAt ? new Date(right.lastCheckedAt).getTime() : -1)
+          break
+      }
+      return serviceSortDirection === 'asc' ? comparison : -comparison
+    })
+    return sorted
+  }, [
+    serviceHealthFilter,
+    serviceMonitoringFilter,
+    serviceSortColumn,
+    serviceSortDirection,
+    services,
+  ])
+
+  const toggleUserSort = (column: UserSortColumn) => {
+    if (userSortColumn === column) {
+      setUserSortDirection((dir) => (dir === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setUserSortColumn(column)
+      setUserSortDirection(column === 'createdAt' ? 'desc' : 'asc')
+    }
+  }
+
+  const toggleServiceSort = (column: ServiceSortColumn) => {
+    if (serviceSortColumn === column) {
+      setServiceSortDirection((dir) => (dir === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setServiceSortColumn(column)
+      setServiceSortDirection(column === 'lastCheckedAt' ? 'desc' : 'asc')
+    }
+  }
 
   const pageTitle = useMemo(
     () => ({
@@ -341,6 +474,7 @@ export function AdminPage() {
               onClick={() => {
                 setTab(item.id)
                 setPage(1)
+                setSearch('')
                 setLoading(true)
                 setError('')
               }}
@@ -458,50 +592,136 @@ export function AdminPage() {
                 <h2>Users & accounts</h2>
                 <p>Review access, assign administrator roles, or suspend accounts.</p>
               </div>
-              <label className="admin-search">
-                <span className="sr-only">Search users</span>
-                <input
-                  type="search"
-                  placeholder="Search name or email"
-                  value={search}
-                  onChange={(event) => changeSearch(event.target.value)}
-                  maxLength={100}
-                />
-              </label>
+              <div className="admin-table-controls">
+                <label className="admin-search">
+                  <span className="sr-only">Search users</span>
+                  <input
+                    type="search"
+                    placeholder="Search name or email"
+                    value={search}
+                    onChange={(event) => changeSearch(event.target.value)}
+                    maxLength={100}
+                  />
+                </label>
+                <label className="admin-filter-select">
+                  <span>Role</span>
+                  <select
+                    aria-label="Filter users by role"
+                    value={userRoleFilter}
+                    onChange={(event) =>
+                      setUserRoleFilter(
+                        event.target.value as 'all' | 'admin' | 'user',
+                      )
+                    }
+                  >
+                    <option value="all">All roles</option>
+                    <option value="admin">Admin</option>
+                    <option value="user">User</option>
+                  </select>
+                </label>
+                <label className="admin-filter-select">
+                  <span>Status</span>
+                  <select
+                    aria-label="Filter users by status"
+                    value={userStatusFilter}
+                    onChange={(event) =>
+                      setUserStatusFilter(
+                        event.target.value as 'all' | 'active' | 'suspended',
+                      )
+                    }
+                  >
+                    <option value="all">All statuses</option>
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                  </select>
+                </label>
+              </div>
             </div>
             <div className="admin-table-scroll">
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Account</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th>Joined</th>
+                    <th>
+                      <button
+                        type="button"
+                        className="wp-table-sort-btn"
+                        onClick={() => toggleUserSort('name')}
+                      >
+                        Account
+                        <AdminSortIcon
+                          active={userSortColumn === 'name'}
+                          direction={userSortColumn === 'name' ? userSortDirection : 'asc'}
+                        />
+                      </button>
+                    </th>
+                    <th>
+                      <button
+                        type="button"
+                        className="wp-table-sort-btn"
+                        onClick={() => toggleUserSort('role')}
+                      >
+                        Role
+                        <AdminSortIcon
+                          active={userSortColumn === 'role'}
+                          direction={userSortColumn === 'role' ? userSortDirection : 'asc'}
+                        />
+                      </button>
+                    </th>
+                    <th>
+                      <button
+                        type="button"
+                        className="wp-table-sort-btn"
+                        onClick={() => toggleUserSort('isActive')}
+                      >
+                        Status
+                        <AdminSortIcon
+                          active={userSortColumn === 'isActive'}
+                          direction={
+                            userSortColumn === 'isActive' ? userSortDirection : 'asc'
+                          }
+                        />
+                      </button>
+                    </th>
+                    <th>
+                      <button
+                        type="button"
+                        className="wp-table-sort-btn"
+                        onClick={() => toggleUserSort('createdAt')}
+                      >
+                        Joined
+                        <AdminSortIcon
+                          active={userSortColumn === 'createdAt'}
+                          direction={
+                            userSortColumn === 'createdAt' ? userSortDirection : 'desc'
+                          }
+                        />
+                      </button>
+                    </th>
                     <th><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(users?.items ?? []).map((user) => {
+                  {filteredUsers.map((user) => {
                     const isSelf = user.id === currentUserId
                     const busy = pendingId === user.id
                     return (
                       <tr key={user.id}>
-                        <td>
+                        <td data-label="Account">
                           <strong>{user.name}{isSelf ? ' (you)' : ''}</strong>
                           <span>{user.email}</span>
                         </td>
-                        <td>
+                        <td data-label="Role">
                           <span className={`admin-badge ${user.role === 'admin' ? 'admin-badge--admin' : ''}`}>
                             {user.role === 'admin' ? 'Admin' : 'User'}
                           </span>
                         </td>
-                        <td>
+                        <td data-label="Status">
                           <span className={`admin-badge ${user.isActive ? 'admin-badge--active' : 'admin-badge--inactive'}`}>
                             {user.isActive ? 'Active' : 'Suspended'}
                           </span>
                         </td>
-                        <td>{formatDate(user.createdAt)}</td>
-                        <td>
+                        <td data-label="Joined">{formatDate(user.createdAt)}</td>
+                        <td data-label="Actions" data-span="full">
                           {isSelf ? (
                             <span className="admin-self-label">Your account</span>
                           ) : (
@@ -536,8 +756,8 @@ export function AdminPage() {
                       </tr>
                     )
                   })}
-                  {users?.items.length === 0 && (
-                    <tr><td className="admin-empty" colSpan={5}>No accounts match your search.</td></tr>
+                  {filteredUsers.length === 0 && (
+                    <tr><td className="admin-empty" colSpan={5}>No accounts match your search or filters.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -553,48 +773,163 @@ export function AdminPage() {
                 <h2>All monitored services</h2>
                 <p>Pause or remove a service across any customer account.</p>
               </div>
-              <label className="admin-search">
-                <span className="sr-only">Search services</span>
-                <input
-                  type="search"
-                  placeholder="Search service, URL, or provider"
-                  value={search}
-                  onChange={(event) => changeSearch(event.target.value)}
-                  maxLength={100}
-                />
-              </label>
+              <div className="admin-table-controls">
+                <label className="admin-search">
+                  <span className="sr-only">Search services</span>
+                  <input
+                    type="search"
+                    placeholder="Search service, URL, or provider"
+                    value={search}
+                    onChange={(event) => changeSearch(event.target.value)}
+                    maxLength={100}
+                  />
+                </label>
+                <label className="admin-filter-select">
+                  <span>Health</span>
+                  <select
+                    aria-label="Filter admin services by health"
+                    value={serviceHealthFilter}
+                    onChange={(event) =>
+                      setServiceHealthFilter(
+                        event.target.value as
+                          | 'all'
+                          | 'online'
+                          | 'offline'
+                          | 'disabled'
+                          | 'unknown',
+                      )
+                    }
+                  >
+                    <option value="all">All health</option>
+                    <option value="online">Online</option>
+                    <option value="offline">Offline</option>
+                    <option value="unknown">Unknown</option>
+                    <option value="disabled">Disabled</option>
+                  </select>
+                </label>
+                <label className="admin-filter-select">
+                  <span>Monitoring</span>
+                  <select
+                    aria-label="Filter admin services by monitoring state"
+                    value={serviceMonitoringFilter}
+                    onChange={(event) =>
+                      setServiceMonitoringFilter(
+                        event.target.value as 'all' | 'enabled' | 'disabled',
+                      )
+                    }
+                  >
+                    <option value="all">All states</option>
+                    <option value="enabled">Enabled</option>
+                    <option value="disabled">Paused</option>
+                  </select>
+                </label>
+              </div>
             </div>
             <div className="admin-table-scroll">
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Service</th>
-                    <th>Owner</th>
-                    <th>Health</th>
-                    <th>Monitoring</th>
-                    <th>Last checked</th>
+                    <th>
+                      <button
+                        type="button"
+                        className="wp-table-sort-btn"
+                        onClick={() => toggleServiceSort('name')}
+                      >
+                        Service
+                        <AdminSortIcon
+                          active={serviceSortColumn === 'name'}
+                          direction={
+                            serviceSortColumn === 'name' ? serviceSortDirection : 'asc'
+                          }
+                        />
+                      </button>
+                    </th>
+                    <th>
+                      <button
+                        type="button"
+                        className="wp-table-sort-btn"
+                        onClick={() => toggleServiceSort('ownerName')}
+                      >
+                        Owner
+                        <AdminSortIcon
+                          active={serviceSortColumn === 'ownerName'}
+                          direction={
+                            serviceSortColumn === 'ownerName'
+                              ? serviceSortDirection
+                              : 'asc'
+                          }
+                        />
+                      </button>
+                    </th>
+                    <th>
+                      <button
+                        type="button"
+                        className="wp-table-sort-btn"
+                        onClick={() => toggleServiceSort('status')}
+                      >
+                        Health
+                        <AdminSortIcon
+                          active={serviceSortColumn === 'status'}
+                          direction={
+                            serviceSortColumn === 'status' ? serviceSortDirection : 'asc'
+                          }
+                        />
+                      </button>
+                    </th>
+                    <th>
+                      <button
+                        type="button"
+                        className="wp-table-sort-btn"
+                        onClick={() => toggleServiceSort('enabled')}
+                      >
+                        Monitoring
+                        <AdminSortIcon
+                          active={serviceSortColumn === 'enabled'}
+                          direction={
+                            serviceSortColumn === 'enabled' ? serviceSortDirection : 'asc'
+                          }
+                        />
+                      </button>
+                    </th>
+                    <th>
+                      <button
+                        type="button"
+                        className="wp-table-sort-btn"
+                        onClick={() => toggleServiceSort('lastCheckedAt')}
+                      >
+                        Last checked
+                        <AdminSortIcon
+                          active={serviceSortColumn === 'lastCheckedAt'}
+                          direction={
+                            serviceSortColumn === 'lastCheckedAt'
+                              ? serviceSortDirection
+                              : 'desc'
+                          }
+                        />
+                      </button>
+                    </th>
                     <th><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(services?.items ?? []).map((service) => (
+                  {filteredAdminServices.map((service) => (
                     <tr key={service.id}>
-                      <td>
+                      <td data-label="Service">
                         <strong>{service.name}</strong>
                         <span>{service.provider} · {service.url}</span>
                       </td>
-                      <td>
+                      <td data-label="Owner">
                         <strong>{service.ownerName}</strong>
                         <span>{service.ownerEmail || 'Account unavailable'}</span>
                       </td>
-                      <td>
+                      <td data-label="Health">
                         <span className={`admin-badge admin-badge--${service.status}`}>
                           {service.status}
                         </span>
                       </td>
-                      <td>{service.enabled ? 'Enabled' : 'Paused'}</td>
-                      <td>{formatDate(service.lastCheckedAt)}</td>
-                      <td>
+                      <td data-label="Monitoring">{service.enabled ? 'Enabled' : 'Paused'}</td>
+                      <td data-label="Last checked">{formatDate(service.lastCheckedAt)}</td>
+                      <td data-label="Actions" data-span="full">
                         <div className="admin-row-actions">
                           <button
                             type="button"
@@ -616,8 +951,8 @@ export function AdminPage() {
                       </td>
                     </tr>
                   ))}
-                  {services?.items.length === 0 && (
-                    <tr><td className="admin-empty" colSpan={6}>No services match your search.</td></tr>
+                  {filteredAdminServices.length === 0 && (
+                    <tr><td className="admin-empty" colSpan={6}>No services match your search or filters.</td></tr>
                   )}
                 </tbody>
               </table>

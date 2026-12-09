@@ -259,11 +259,15 @@
 }
 
 .history-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .history-table {
   width: 100%;
+  min-width: 580px;
   border-collapse: collapse;
   font-size: 14px;
 }
@@ -3074,122 +3078,11 @@ html[data-theme='dark'] .services-monitoring--enabled {
     border-radius: 12px;
   }
 
-  .services-table {
-    display: block;
-    min-width: 0;
-    table-layout: auto;
-  }
-
-  .services-table thead {
-    display: none;
-  }
-
-  .services-table tbody {
-    display: grid;
-    gap: 12px;
-    padding: 12px;
-  }
-
-  .services-table tbody tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    min-width: 0;
-    padding: 8px 10px;
-    border: 1px solid #e6edf1;
-    border-radius: 11px;
-    background: #fff;
-  }
-
-  .services-table tbody th[scope='row'] {
-    grid-column: 1 / -1;
-    height: auto;
-    padding: 12px 5px;
-    border-bottom: 1px solid #edf1f4;
-  }
-
-  .services-table tbody td {
-    display: flex;
-    min-width: 0;
-    height: auto;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 5px;
-    padding: 11px 5px;
-    border: 0;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-
-  .services-table tbody td::before {
-    color: #718298;
-    content: attr(data-label);
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .services-table tbody td:nth-of-type(9) {
-    grid-column: 1 / -1;
-  }
-
-  .services-table .services-actions-cell {
-    grid-column: 1 / -1;
-  }
-
-  .services-row-actions,
-  .services-monitoring-controls {
-    flex-wrap: wrap;
-  }
-
-  .history-table {
-    display: block;
-  }
-
-  .history-table thead {
-    display: none;
-  }
-
-  .history-table tbody {
-    display: grid;
-    gap: 10px;
-    padding: 11px;
-  }
-
-  .history-table tbody tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    border: 1px solid #e6edf1;
-    border-radius: 10px;
-    background: #fff;
-  }
-
-  .history-table tbody td {
-    display: grid;
-    gap: 5px;
-    padding: 11px 10px;
-    border: 0;
-    font-size: 12px;
-    overflow-wrap: anywhere;
-  }
-
-  .history-table tbody td::before {
-    color: #718298;
-    content: attr(data-label);
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  .history-table tbody td:first-child {
-    grid-column: 1 / -1;
-    border-bottom: 1px solid #edf1f4;
-    font-size: 13px;
-  }
-
-  .history-table tbody td:last-child {
-    grid-column: 1 / -1;
+  .services-table tbody th,
+  .services-table tbody td,
+  .history-table th,
+  .history-table td {
+    padding: 11px 12px;
   }
 
   .history-load-more-error {
@@ -3229,18 +3122,6 @@ html[data-theme='dark'] .services-monitoring--enabled {
 
   .page-heading {
     padding: 18px;
-  }
-
-  .history-table tbody tr,
-  .services-table tbody tr {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .history-table tbody td:first-child,
-  .history-table tbody td:last-child,
-  .services-table tbody td:nth-of-type(9),
-  .services-table .services-actions-cell {
-    grid-column: 1;
   }
 }
 
@@ -3350,8 +3231,8 @@ html[data-theme='dark'] .history-load-more {
 }
 
 .dashboard-detail-grid {
-  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.55fr);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   margin-bottom: 16px;
 }
 
@@ -4485,13 +4366,16 @@ html[data-theme='dark'] .activity-list-footer {
   }
 
   .page-heading {
+    flex-wrap: wrap;
+    gap: 12px;
     min-height: 96px;
     margin-bottom: 16px;
     padding: 16px;
   }
 
   .dashboard-heading-actions {
-    display: none;
+    width: 100%;
+    justify-content: space-between;
   }
 
   .summary-card-grid,
@@ -4622,8 +4506,8 @@ html[data-theme='dark'] .settings-panel {
 }
 
 .dashboard-detail-grid {
-  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.55fr);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   margin-bottom: 16px;
 }
 
@@ -5122,7 +5006,8 @@ html[data-theme='dark'] .settings-panel {
   }
 
   .primary-nav {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 4px;
   }
 
@@ -5284,8 +5169,8 @@ html[data-theme='dark'] .services-table-panel {
 }
 
 .dashboard-detail-grid {
-  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.55fr);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   margin-bottom: 16px;
 }
 

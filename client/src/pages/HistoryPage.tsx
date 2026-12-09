@@ -6,7 +6,7 @@ import type { DashboardActivityItem, DashboardCheckStatus } from '../types/dashb
 
 type StatusFilter = 'all' | DashboardCheckStatus
 type SortOrder = 'newest' | 'oldest'
-type TableSort = 'checkedAt' | 'serviceName' | 'status'
+type TableSort = 'checkedAt' | 'serviceName' | 'status' | 'statusCode' | 'responseTime'
 
 const statusTone: Record<DashboardActivityItem['status'], string> = {
   success: 'history-pill history-pill--success',
@@ -100,6 +100,10 @@ export function HistoryPage() {
         comparison = left.serviceName.localeCompare(right.serviceName)
       } else if (tableSort === 'status') {
         comparison = left.status.localeCompare(right.status)
+      } else if (tableSort === 'statusCode') {
+        comparison = (left.statusCode ?? -1) - (right.statusCode ?? -1)
+      } else if (tableSort === 'responseTime') {
+        comparison = (left.responseTime ?? -1) - (right.responseTime ?? -1)
       } else {
         comparison = new Date(left.checkedAt).getTime() - new Date(right.checkedAt).getTime()
       }
@@ -281,8 +285,16 @@ export function HistoryPage() {
                             Status <SortIcon active={tableSort === 'status'} direction={tableDirection} />
                           </button>
                         </th>
-                        <th>Code</th>
-                        <th>Response</th>
+                        <th>
+                          <button type="button" onClick={() => changeTableSort('statusCode')}>
+                            Code <SortIcon active={tableSort === 'statusCode'} direction={tableDirection} />
+                          </button>
+                        </th>
+                        <th>
+                          <button type="button" onClick={() => changeTableSort('responseTime')}>
+                            Response <SortIcon active={tableSort === 'responseTime'} direction={tableDirection} />
+                          </button>
+                        </th>
                         <th>
                           <button type="button" onClick={() => changeTableSort('checkedAt')}>
                             Checked <SortIcon active={tableSort === 'checkedAt'} direction={tableDirection} />

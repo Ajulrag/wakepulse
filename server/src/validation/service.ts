@@ -51,7 +51,7 @@ export const createServiceSchema = z.object({
     .number()
     .int("Timeout must be a whole number")
     .min(5, "Timeout must be at least 5 seconds")
-    .max(60, "Timeout cannot exceed 60 seconds")
+    .max(90, "Timeout cannot exceed 90 seconds")
     .default(15),
 });
 
@@ -99,7 +99,7 @@ export const updateServiceSchema = z
       .number()
       .int("Timeout must be a whole number")
       .min(5, "Timeout must be at least 5 seconds")
-      .max(60, "Timeout cannot exceed 60 seconds")
+      .max(90, "Timeout cannot exceed 90 seconds")
       .optional(),
 
     enabled: z.boolean().optional(),

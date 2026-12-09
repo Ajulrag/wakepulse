@@ -20,7 +20,7 @@ interface HttpCheckInput {
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const RESPONSE_DRAIN_TIMEOUT_MS = 1_000;
 const TRANSIENT_RETRY_DELAY_MS = 150;
-const MIN_MULTI_ADDRESS_TIMEOUT_MS = 1_500;
+const MULTI_ADDRESS_CONNECT_TIMEOUT_MS = 3_500;
 const MIN_RETRY_REMAINING_MS = 1_000;
 
 const RETRYABLE_CONNECTION_ERRORS = new Set([
@@ -104,23 +104,18 @@ export async function checkHttpEndpoint(
     }
 
     const remainingAddresses = target.addresses.length - index;
-    const attemptTimeoutMs =
+    const connectTimeoutMs =
       remainingAddresses > 1
-        ? Math.min(
-            remainingMs,
-            Math.max(
-              Math.min(MIN_MULTI_ADDRESS_TIMEOUT_MS, remainingMs),
-              Math.floor(remainingMs / remainingAddresses),
-            ),
-          )
-        : remainingMs;
+        ? Math.min(remainingMs, MULTI_ADDRESS_CONNECT_TIMEOUT_MS)
+        : undefined;
 
     const result = await checkAddress(
       target.url,
       target.addresses[index]!,
       input,
       startedAt,
-      attemptTimeoutMs,
+      remainingMs,
+      connectTimeoutMs,
     );
 
     if (!shouldFallbackToNextAddress(result)) {
@@ -167,16 +162,21 @@ function checkAddress(
   input: HttpCheckInput,
   startedAt: number,
   timeoutMs: number,
+  connectTimeoutMs?: number,
 ): Promise<HttpCheckResult> {
   return new Promise((resolve) => {
     let settled = false;
     let timeout: ReturnType<typeof setTimeout>;
+    let connectTimer: ReturnType<typeof setTimeout> | undefined;
     const finish = (result: HttpCheckResult) => {
       if (settled) {
         return;
       }
       settled = true;
       clearTimeout(timeout);
+      if (connectTimer) {
+        clearTimeout(connectTimer);
+      }
       resolve(result);
     };
 
@@ -238,6 +238,27 @@ function checkAddress(
     timeout = setTimeout(() => {
       request.destroy(new Error("Request timed out"));
     }, Math.max(50, timeoutMs));
+
+    if (connectTimeoutMs !== undefined && connectTimeoutMs < timeoutMs) {
+      request.on("socket", (socket) => {
+        if (!socket.connecting) {
+          return;
+        }
+        connectTimer = setTimeout(() => {
+          const error = Object.assign(new Error("TCP connect timed out"), {
+            code: "ETIMEDOUT",
+          });
+          request.destroy(error);
+        }, Math.max(50, connectTimeoutMs));
+
+        socket.once("connect", () => {
+          if (connectTimer) {
+            clearTimeout(connectTimer);
+            connectTimer = undefined;
+          }
+        });
+      });
+    }
 
     request.on("error", (error: NodeJS.ErrnoException) => {
       const code = error.code;

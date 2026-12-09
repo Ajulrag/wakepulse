@@ -357,14 +357,44 @@
 }
 
 .admin-table-heading {
+  flex-wrap: wrap;
   align-items: center;
   padding: 20px 22px;
   border-bottom: 1px solid #edf1f5;
 }
 
+.admin-table-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-filter-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #68778b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.admin-filter-select select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #dfe6ee;
+  border-radius: 7px;
+  color: #344256;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .admin-search input {
-  width: min(280px, 32vw);
-  min-height: 38px;
+  width: min(260px, 100%);
+  min-height: 36px;
   padding: 0 12px;
   border: 1px solid #dfe6ee;
   border-radius: 7px;
@@ -381,11 +411,15 @@
 }
 
 .admin-table-scroll {
+  max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .admin-table {
   width: 100%;
+  min-width: 680px;
   border-collapse: collapse;
   text-align: left;
 }
@@ -735,8 +769,34 @@
     flex-direction: column;
   }
 
-  .admin-search input {
+  .admin-table-controls {
     width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-search {
+    grid-column: 1 / -1;
+  }
+
+  .admin-search input,
+  .admin-filter-select select {
+    width: 100%;
+  }
+
+  .admin-filter-select {
+    display: grid;
+    gap: 4px;
+  }
+
+  .admin-table th,
+  .admin-table td {
+    padding: 11px 12px;
+  }
+
+  .admin-table th:first-child,
+  .admin-table td:first-child {
+    padding-left: 16px;
   }
 
   .admin-chart {
@@ -745,6 +805,9 @@
 }
 
 @media (max-width: 520px) {
+  .admin-table-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .admin-page-heading {
     flex-direction: column;
   }
@@ -840,10 +903,15 @@ html[data-theme='dark'] .admin-secondary-button,
 html[data-theme='dark'] .admin-email-form input,
 html[data-theme='dark'] .admin-refresh-button,
 html[data-theme='dark'] .admin-search input,
+html[data-theme='dark'] .admin-filter-select select,
 html[data-theme='dark'] .admin-analytics-toolbar select {
   border-color: #3a4a60;
   color: #d6deea;
   background: #1b2a3e;
+}
+
+html[data-theme='dark'] .admin-filter-select {
+  color: #9aa8bb;
 }
 
 html[data-theme='dark'] .admin-email-form label {

@@ -17,6 +17,7 @@ import {
   updateServiceEnabled,
 } from '../api/services'
 import { AppLayout } from '../components/AppLayout'
+import '../components/DataTable.css'
 import { useAuth } from '../context/useAuth'
 import type {
   CreateServiceInput,
@@ -33,6 +34,16 @@ type ServicesRequestState =
   | { status: 'error'; message: string }
 type ServiceStatusFilter = 'all' | ServiceStatus
 type ServiceMonitoringFilter = 'all' | 'enabled' | 'disabled'
+type ServiceSortColumn =
+  | 'name'
+  | 'url'
+  | 'status'
+  | 'enabled'
+  | 'intervalSeconds'
+  | 'lastCheckedAt'
+  | 'lastStatusCode'
+  | 'lastResponseTime'
+type ServiceSortDirection = 'asc' | 'desc'
 
 type ServiceFormValues = Omit<
   CreateServiceInput,
@@ -60,7 +71,7 @@ const initialServiceForm: ServiceFormValues = {
   endpoint: '',
   method: 'GET',
   intervalSeconds: '300',
-  timeoutSeconds: '15',
+  timeoutSeconds: '30',
 }
 
 const serviceFormFields: readonly ServiceFormField[] = [
@@ -236,6 +247,25 @@ function getManualCheckMessage(check: ManualServiceCheck): string {
   }`
 }
 
+function ServiceSortIcon({
+  active,
+  direction,
+}: {
+  active: boolean
+  direction: ServiceSortDirection
+}) {
+  return (
+    <svg
+      className={`wp-table-sort-icon${active ? ' wp-table-sort-icon--active' : ''}`}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      {direction === 'asc' ? <path d="m4 10 4-4 4 4" /> : <path d="m4 6 4 4 4-4" />}
+    </svg>
+  )
+}
+
 function validateServiceForm(values: ServiceFormValues): ServiceFormErrors {
   const errors: ServiceFormErrors = {}
   const name = values.name.trim()
@@ -285,8 +315,8 @@ function validateServiceForm(values: ServiceFormValues): ServiceFormErrors {
     errors.timeoutSeconds = 'Enter a timeout.'
   } else if (!Number.isInteger(timeoutSeconds)) {
     errors.timeoutSeconds = 'Enter a whole number of seconds.'
-  } else if (timeoutSeconds < 5 || timeoutSeconds > 60) {
-    errors.timeoutSeconds = 'Timeout must be between 5 and 60 seconds.'
+  } else if (timeoutSeconds < 5 || timeoutSeconds > 90) {
+    errors.timeoutSeconds = 'Timeout must be between 5 and 90 seconds.'
   }
 
   return errors
@@ -352,6 +382,10 @@ export function ServicesPage() {
   const [statusFilter, setStatusFilter] = useState<ServiceStatusFilter>('all')
   const [monitoringFilter, setMonitoringFilter] =
     useState<ServiceMonitoringFilter>('all')
+  const [sortColumn, setSortColumn] = useState<ServiceSortColumn>('name')
+  const [sortDirection, setSortDirection] = useState<ServiceSortDirection>('asc')
+  const [pageSize, setPageSize] = useState(10)
+  const [page, setPage] = useState(1)
   const [isServiceDialogOpen, setIsServiceDialogOpen] = useState(false)
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create')
   const [editingService, setEditingService] = useState<MonitoredService | null>(null)
@@ -393,7 +427,7 @@ export function ServicesPage() {
       return []
     }
 
-    return requestState.services.filter((service) => {
+    const filtered = requestState.services.filter((service) => {
       const matchesSearch =
         normalizedSearchQuery.length === 0 ||
         [
@@ -412,12 +446,70 @@ export function ServicesPage() {
 
       return matchesSearch && matchesStatus && matchesMonitoring
     })
+
+    const sorted = [...filtered]
+    sorted.sort((left, right) => {
+      let comparison = 0
+      switch (sortColumn) {
+        case 'name':
+          comparison = left.name.localeCompare(right.name)
+          break
+        case 'url':
+          comparison = getServiceDomain(left.url).localeCompare(
+            getServiceDomain(right.url),
+          )
+          break
+        case 'status':
+          comparison = left.status.localeCompare(right.status)
+          break
+        case 'enabled':
+          comparison = Number(left.enabled) - Number(right.enabled)
+          break
+        case 'intervalSeconds':
+          comparison = left.intervalSeconds - right.intervalSeconds
+          break
+        case 'lastCheckedAt':
+          comparison =
+            (left.lastCheckedAt ? new Date(left.lastCheckedAt).getTime() : -1) -
+            (right.lastCheckedAt ? new Date(right.lastCheckedAt).getTime() : -1)
+          break
+        case 'lastStatusCode':
+          comparison = (left.lastStatusCode ?? -1) - (right.lastStatusCode ?? -1)
+          break
+        case 'lastResponseTime':
+          comparison =
+            (left.lastResponseTime ?? -1) - (right.lastResponseTime ?? -1)
+          break
+      }
+      return sortDirection === 'asc' ? comparison : -comparison
+    })
+
+    return sorted
   }, [
     monitoringFilter,
     normalizedSearchQuery,
     requestState,
+    sortColumn,
+    sortDirection,
     statusFilter,
   ])
+
+  const pageCount = Math.max(1, Math.ceil(filteredServices.length / pageSize))
+  const currentPage = Math.min(page, pageCount)
+  const paginatedServices = useMemo(() => {
+    const start = (currentPage - 1) * pageSize
+    return filteredServices.slice(start, start + pageSize)
+  }, [currentPage, filteredServices, pageSize])
+
+  const toggleServiceSort = (column: ServiceSortColumn) => {
+    if (sortColumn === column) {
+      setSortDirection((dir) => (dir === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortColumn(column)
+      setSortDirection(column === 'lastCheckedAt' ? 'desc' : 'asc')
+    }
+    setPage(1)
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -540,6 +632,7 @@ export function ServicesPage() {
     setSearchQuery('')
     setStatusFilter('all')
     setMonitoringFilter('all')
+    setPage(1)
   }
 
   const refreshAfterServiceNotFound = () => {
@@ -1186,7 +1279,10 @@ export function ServicesPage() {
                     id="services-search"
                     type="search"
                     value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.currentTarget.value)}
+                    onChange={(event) => {
+                      setSearchQuery(event.currentTarget.value)
+                      setPage(1)
+                    }}
                     placeholder="Name, provider, URL or endpoint"
                   />
                 </div>
@@ -1195,9 +1291,10 @@ export function ServicesPage() {
                   <select
                     id="services-status-filter"
                     value={statusFilter}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setStatusFilter(event.currentTarget.value as ServiceStatusFilter)
-                    }
+                      setPage(1)
+                    }}
                   >
                     <option value="all">All statuses</option>
                     <option value="online">Online</option>
@@ -1211,11 +1308,12 @@ export function ServicesPage() {
                   <select
                     id="services-monitoring-filter"
                     value={monitoringFilter}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setMonitoringFilter(
                         event.currentTarget.value as ServiceMonitoringFilter,
                       )
-                    }
+                      setPage(1)
+                    }}
                   >
                     <option value="all">All states</option>
                     <option value="enabled">Enabled</option>
@@ -1224,6 +1322,22 @@ export function ServicesPage() {
                 </div>
               </div>
               <div className="services-results-meta">
+                <label className="wp-table-filter-field">
+                  <span>Rows</span>
+                  <select
+                    className="wp-table-rows-select"
+                    aria-label="Services rows per page"
+                    value={pageSize}
+                    onChange={(event) => {
+                      setPageSize(Number(event.currentTarget.value))
+                      setPage(1)
+                    }}
+                  >
+                    <option value={10}>10</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                  </select>
+                </label>
                 <p className="services-results-count" role="status" aria-live="polite">
                   {formatServiceCount(
                     filteredServices.length,
@@ -1274,20 +1388,124 @@ export function ServicesPage() {
                   </caption>
                   <thead>
                     <tr>
-                      <th scope="col">Service</th>
-                      <th scope="col">URL / domain</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Monitoring</th>
+                      <th scope="col">
+                        <button
+                          type="button"
+                          className="wp-table-sort-btn"
+                          onClick={() => toggleServiceSort('name')}
+                        >
+                          Service
+                          <ServiceSortIcon
+                            active={sortColumn === 'name'}
+                            direction={sortColumn === 'name' ? sortDirection : 'asc'}
+                          />
+                        </button>
+                      </th>
+                      <th scope="col">
+                        <button
+                          type="button"
+                          className="wp-table-sort-btn"
+                          onClick={() => toggleServiceSort('url')}
+                        >
+                          URL / domain
+                          <ServiceSortIcon
+                            active={sortColumn === 'url'}
+                            direction={sortColumn === 'url' ? sortDirection : 'asc'}
+                          />
+                        </button>
+                      </th>
+                      <th scope="col">
+                        <button
+                          type="button"
+                          className="wp-table-sort-btn"
+                          onClick={() => toggleServiceSort('status')}
+                        >
+                          Status
+                          <ServiceSortIcon
+                            active={sortColumn === 'status'}
+                            direction={sortColumn === 'status' ? sortDirection : 'asc'}
+                          />
+                        </button>
+                      </th>
+                      <th scope="col">
+                        <button
+                          type="button"
+                          className="wp-table-sort-btn"
+                          onClick={() => toggleServiceSort('enabled')}
+                        >
+                          Monitoring
+                          <ServiceSortIcon
+                            active={sortColumn === 'enabled'}
+                            direction={sortColumn === 'enabled' ? sortDirection : 'asc'}
+                          />
+                        </button>
+                      </th>
                       <th scope="col">Method</th>
-                      <th scope="col">Interval</th>
-                      <th scope="col">Last checked</th>
-                      <th scope="col">HTTP code</th>
-                      <th scope="col">Response</th>
+                      <th scope="col">
+                        <button
+                          type="button"
+                          className="wp-table-sort-btn"
+                          onClick={() => toggleServiceSort('intervalSeconds')}
+                        >
+                          Interval
+                          <ServiceSortIcon
+                            active={sortColumn === 'intervalSeconds'}
+                            direction={
+                              sortColumn === 'intervalSeconds' ? sortDirection : 'asc'
+                            }
+                          />
+                        </button>
+                      </th>
+                      <th scope="col">
+                        <button
+                          type="button"
+                          className="wp-table-sort-btn"
+                          onClick={() => toggleServiceSort('lastCheckedAt')}
+                        >
+                          Last checked
+                          <ServiceSortIcon
+                            active={sortColumn === 'lastCheckedAt'}
+                            direction={
+                              sortColumn === 'lastCheckedAt' ? sortDirection : 'desc'
+                            }
+                          />
+                        </button>
+                      </th>
+                      <th scope="col">
+                        <button
+                          type="button"
+                          className="wp-table-sort-btn"
+                          onClick={() => toggleServiceSort('lastStatusCode')}
+                        >
+                          HTTP code
+                          <ServiceSortIcon
+                            active={sortColumn === 'lastStatusCode'}
+                            direction={
+                              sortColumn === 'lastStatusCode' ? sortDirection : 'asc'
+                            }
+                          />
+                        </button>
+                      </th>
+                      <th scope="col">
+                        <button
+                          type="button"
+                          className="wp-table-sort-btn"
+                          onClick={() => toggleServiceSort('lastResponseTime')}
+                        >
+                          Response
+                          <ServiceSortIcon
+                            active={sortColumn === 'lastResponseTime'}
+                            direction={
+                              sortColumn === 'lastResponseTime' ? sortDirection : 'asc'
+                            }
+                          />
+                        </button>
+                      </th>
                       <th scope="col">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredServices.map((service) => {
+                    {paginatedServices.map((service) => {
                       const status = service.status
                       const actionState = serviceActionStates[service.id]
                       const pingState = servicePingStates[service.id]
@@ -1543,6 +1761,34 @@ export function ServicesPage() {
                     })}
                   </tbody>
                 </table>
+              </div>
+              <div className="wp-table-footer" aria-live="polite">
+                <span>
+                  Showing {(currentPage - 1) * pageSize + 1}–
+                  {Math.min(currentPage * pageSize, filteredServices.length)} of{' '}
+                  {filteredServices.length}
+                </span>
+                <div className="wp-table-pagination">
+                  <button
+                    type="button"
+                    className="wp-table-page-btn"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span className="wp-table-page-indicator">
+                    Page {currentPage} of {pageCount}
+                  </span>
+                  <button
+                    type="button"
+                    className="wp-table-page-btn"
+                    disabled={currentPage >= pageCount}
+                    onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -1822,7 +2068,7 @@ export function ServicesPage() {
                     }
                     onBlur={() => validateField('timeoutSeconds')}
                     min={5}
-                    max={60}
+                    max={90}
                     step={1}
                     required
                     disabled={isSubmitting}
@@ -1830,7 +2076,7 @@ export function ServicesPage() {
                     aria-describedby={`service-timeout-hint${fieldErrors.timeoutSeconds ? ' service-timeout-error' : ''}`}
                   />
                   <p className="services-field-hint" id="service-timeout-hint">
-                    5–60 seconds. Default: 15.
+                    5–90 seconds. Use 30–60s for cold-starting services.
                   </p>
                   {fieldErrors.timeoutSeconds && (
                     <p className="services-field-error" id="service-timeout-error" aria-live="polite">
