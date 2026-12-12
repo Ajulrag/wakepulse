@@ -6,6 +6,7 @@ import {
   getAdminEmailSettings,
   getAdminServices,
   getAdminUsers,
+  patchAdminAlertSettings,
   patchAdminService,
   patchAdminUser,
   postAdminEmailTest,
@@ -22,6 +23,7 @@ router.get("/overview", getAdminDashboard);
 router.get("/analytics", getAdminAnalytics);
 router.get("/email-settings", getAdminEmailSettings);
 router.put("/email-settings", putAdminEmailSettings);
+router.patch("/alert-settings", patchAdminAlertSettings);
 router.post("/email-settings/test", postAdminEmailTest);
 router.get("/users", getAdminUsers);
 router.patch("/users/:id", patchAdminUser);

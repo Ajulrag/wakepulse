@@ -6,6 +6,7 @@ import {
   getAdminEmailSettings,
   getAdminServices,
   getAdminUsers,
+  saveAdminAlertSettings,
   saveAdminEmailSettings,
   sendAdminTestEmail,
   updateAdminService,
@@ -429,6 +430,28 @@ export function AdminPage() {
     try {
       await sendAdminTestEmail()
       setEmailNotice('Test email sent to your administrator account.')
+    } catch (requestError: unknown) {
+      setError(getErrorMessage(requestError))
+    } finally {
+      setPendingId(null)
+    }
+  }
+
+  const handleAdminAlertToggle = async (
+    field: 'inAppNotificationsEnabled' | 'emailAlertsEnabled',
+    enabled: boolean,
+  ) => {
+    setPendingId(field)
+    setError('')
+    setEmailNotice('')
+    try {
+      const settings = await saveAdminAlertSettings({ [field]: enabled })
+      setEmailSettings(settings)
+      setEmailNotice(
+        field === 'inAppNotificationsEnabled'
+          ? `Global in-app notifications ${enabled ? 'enabled' : 'disabled'}.`
+          : `Global email alerts ${enabled ? 'enabled' : 'disabled'}.`,
+      )
     } catch (requestError: unknown) {
       setError(getErrorMessage(requestError))
     } finally {
@@ -1035,10 +1058,10 @@ export function AdminPage() {
           <section className="admin-panel admin-email-panel">
             <div className="admin-panel-heading">
               <div>
-                <h2>Service alert emails</h2>
+                <h2>Service alert delivery &amp; email</h2>
                 <p>
-                  Alerts are sent to the email address on each service owner’s account.
-                  An email is sent when a service goes down and again when it recovers.
+                  Control global in-app notifications and email alerts across all
+                  workspaces, and configure the outgoing SMTP sender identity.
                 </p>
               </div>
               <span
@@ -1047,6 +1070,61 @@ export function AdminPage() {
                 {emailSettings?.smtpConfigured ? 'SMTP configured' : 'SMTP needs setup'}
               </span>
             </div>
+
+            <div className="admin-alert-toggles" aria-label="Global alert controls">
+              <div className="settings-toggle-row admin-alert-toggle-row">
+                <div>
+                  <strong id="admin-inapp-toggle-label">Global in-app notifications</strong>
+                  <p>
+                    Allow service outage and recovery alerts to appear in users’
+                    notification bell.
+                  </p>
+                </div>
+                <label className="settings-switch">
+                  <input
+                    id="admin-inapp-toggle"
+                    type="checkbox"
+                    checked={emailSettings?.inAppNotificationsEnabled ?? true}
+                    disabled={pendingId !== null || !emailSettings}
+                    aria-labelledby="admin-inapp-toggle-label"
+                    onChange={(event) =>
+                      void handleAdminAlertToggle(
+                        'inAppNotificationsEnabled',
+                        event.target.checked,
+                      )
+                    }
+                  />
+                  <span className="settings-slider" aria-hidden="true" />
+                </label>
+              </div>
+
+              <div className="settings-toggle-row admin-alert-toggle-row">
+                <div>
+                  <strong id="admin-email-toggle-label">Global email alerts</strong>
+                  <p>
+                    Send outage and recovery emails when services change state
+                    (password reset emails remain active).
+                  </p>
+                </div>
+                <label className="settings-switch">
+                  <input
+                    id="admin-email-toggle"
+                    type="checkbox"
+                    checked={emailSettings?.emailAlertsEnabled ?? true}
+                    disabled={pendingId !== null || !emailSettings}
+                    aria-labelledby="admin-email-toggle-label"
+                    onChange={(event) =>
+                      void handleAdminAlertToggle(
+                        'emailAlertsEnabled',
+                        event.target.checked,
+                      )
+                    }
+                  />
+                  <span className="settings-slider" aria-hidden="true" />
+                </label>
+              </div>
+            </div>
+
             <div className="admin-email-form">
               <label>
                 <span>Sender name</span>

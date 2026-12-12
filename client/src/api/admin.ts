@@ -88,6 +88,8 @@ function isAdminEmailSettings(value: unknown): value is AdminEmailSettings {
     isRecord(value) &&
     typeof value.senderName === 'string' &&
     typeof value.senderEmail === 'string' &&
+    typeof value.inAppNotificationsEnabled === 'boolean' &&
+    typeof value.emailAlertsEnabled === 'boolean' &&
     typeof value.smtpConfigured === 'boolean' &&
     (value.updatedAt === null || typeof value.updatedAt === 'string')
   )
@@ -291,6 +293,22 @@ export async function saveAdminEmailSettings(input: {
   const record = requireRecord(
     await requestJson('/api/admin/email-settings', {
       method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  )
+  if (!isAdminEmailSettings(record.settings)) {
+    throw invalidResponse()
+  }
+  return record.settings
+}
+
+export async function saveAdminAlertSettings(input: {
+  inAppNotificationsEnabled?: boolean
+  emailAlertsEnabled?: boolean
+}): Promise<AdminEmailSettings> {
+  const record = requireRecord(
+    await requestJson('/api/admin/alert-settings', {
+      method: 'PATCH',
       body: JSON.stringify(input),
     }),
   )

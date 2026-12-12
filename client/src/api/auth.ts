@@ -1,5 +1,6 @@
 import { ApiRequestError, requestJson } from './request'
 import type {
+  AlertPreferences,
   AuthUser,
   AuthUserResponse,
   CurrentUserResponse,
@@ -16,6 +17,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function hasValidAlertPreferences(value: unknown): boolean {
+  if (value === undefined) {
+    return true
+  }
+  return (
+    isRecord(value) &&
+    typeof value.inAppNotifications === 'boolean' &&
+    typeof value.emailAlerts === 'boolean'
+  )
+}
+
+function normalizeAuthUser(value: AuthUser): AuthUser {
+  return {
+    ...value,
+    alertPreferences: value.alertPreferences ?? {
+      inAppNotifications: true,
+      emailAlerts: true,
+    },
+  }
+}
+
 function isAuthUser(value: unknown): value is AuthUser {
   return (
     isRecord(value) &&
@@ -24,6 +46,7 @@ function isAuthUser(value: unknown): value is AuthUser {
     typeof value.email === 'string' &&
     (value.role === 'user' || value.role === 'admin') &&
     typeof value.isActive === 'boolean' &&
+    hasValidAlertPreferences(value.alertPreferences) &&
     typeof value.createdAt === 'string' &&
     !Number.isNaN(Date.parse(value.createdAt))
   )
@@ -77,7 +100,7 @@ export async function getCurrentUser(signal?: AbortSignal): Promise<AuthUser> {
     throw invalidResponseError()
   }
 
-  return payload.user
+  return normalizeAuthUser(payload.user)
 }
 
 export async function loginUser(
@@ -92,7 +115,7 @@ export async function loginUser(
     throw invalidResponseError()
   }
 
-  return payload.user
+  return normalizeAuthUser(payload.user)
 }
 
 export async function registerUser(
@@ -107,7 +130,7 @@ export async function registerUser(
     throw invalidResponseError()
   }
 
-  return payload.user
+  return normalizeAuthUser(payload.user)
 }
 
 export async function logoutUser(): Promise<void> {
@@ -142,4 +165,19 @@ export async function resetPassword(
   if (!isMessageResponse(payload)) {
     throw invalidResponseError()
   }
+}
+
+export async function updateAlertPreferencesRequest(
+  preferences: Partial<AlertPreferences>,
+): Promise<AuthUser> {
+  const payload = await requestJson(`${AUTH_PATH}/preferences`, {
+    method: 'PATCH',
+    body: JSON.stringify(preferences),
+  })
+
+  if (!isAuthUserResponse(payload)) {
+    throw invalidResponseError()
+  }
+
+  return normalizeAuthUser(payload.user)
 }

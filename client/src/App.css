@@ -2979,6 +2979,17 @@ html[data-theme='dark'] .services-monitoring--enabled {
   border-radius: 15px;
 }
 
+.settings-alert-notice {
+  margin: 0 0 18px;
+  padding: 11px 14px;
+  border: 1px solid #cce7e2;
+  border-radius: 10px;
+  color: #0b7a6f;
+  background: #effcf9;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .settings-save-error,
 .history-load-more-error {
   display: flex;
@@ -3169,6 +3180,12 @@ html[data-theme='dark'] .history-table tbody td::before {
 html[data-theme='dark'] .services-table tbody th[scope='row'],
 html[data-theme='dark'] .history-table tbody td:first-child {
   border-color: #2b3e50;
+}
+
+html[data-theme='dark'] .settings-alert-notice {
+  border-color: rgb(56 203 180 / 28%);
+  color: #6ee7b7;
+  background: rgb(16 185 129 / 14%);
 }
 
 html[data-theme='dark'] .settings-save-error,

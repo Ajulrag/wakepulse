@@ -8,6 +8,8 @@ const SETTINGS_ID = "global";
 export interface AdminEmailSettings {
   senderName: string;
   senderEmail: string;
+  inAppNotificationsEnabled: boolean;
+  emailAlertsEnabled: boolean;
   smtpConfigured: boolean;
   updatedAt: Date | null;
 }
@@ -49,6 +51,8 @@ function toSettings(
   return {
     senderName: settings?.senderName ?? defaults.senderName,
     senderEmail: settings?.senderEmail ?? defaults.senderEmail,
+    inAppNotificationsEnabled: settings?.inAppNotificationsEnabled !== false,
+    emailAlertsEnabled: settings?.emailAlertsEnabled !== false,
     smtpConfigured: isSmtpConfigured(),
     updatedAt: settings?.updatedAt ?? null,
   };
@@ -81,10 +85,55 @@ export async function saveAdminEmailSettings(
     throw new Error("INVALID_ADMIN_ID");
   }
 
+  const existing = await adminEmailSettingsCollection().findOne({
+    _id: SETTINGS_ID,
+  });
+
   const document: AdminEmailSettingsDocument = {
     _id: SETTINGS_ID,
     senderName,
     senderEmail: senderEmail.toLowerCase(),
+    inAppNotificationsEnabled: existing?.inAppNotificationsEnabled !== false,
+    emailAlertsEnabled: existing?.emailAlertsEnabled !== false,
+    updatedAt: new Date(),
+    updatedBy: new ObjectId(actorId),
+  };
+  const { _id: _settingsId, ...settingsToSave } = document;
+
+  await adminEmailSettingsCollection().updateOne(
+    { _id: SETTINGS_ID },
+    { $set: settingsToSave },
+    { upsert: true },
+  );
+
+  return toSettings(document);
+}
+
+export async function saveAdminAlertSettings(
+  actorId: string,
+  changes: {
+    inAppNotificationsEnabled?: boolean;
+    emailAlertsEnabled?: boolean;
+  },
+): Promise<AdminEmailSettings> {
+  if (!ObjectId.isValid(actorId)) {
+    throw new Error("INVALID_ADMIN_ID");
+  }
+
+  const existing = await adminEmailSettingsCollection().findOne({
+    _id: SETTINGS_ID,
+  });
+  const defaults = getDefaultSender();
+
+  const document: AdminEmailSettingsDocument = {
+    _id: SETTINGS_ID,
+    senderName: existing?.senderName ?? defaults.senderName,
+    senderEmail: existing?.senderEmail ?? defaults.senderEmail,
+    inAppNotificationsEnabled:
+      changes.inAppNotificationsEnabled ??
+      existing?.inAppNotificationsEnabled !== false,
+    emailAlertsEnabled:
+      changes.emailAlertsEnabled ?? existing?.emailAlertsEnabled !== false,
     updatedAt: new Date(),
     updatedBy: new ObjectId(actorId),
   };

@@ -1,11 +1,17 @@
 export type AuthUserRole = 'user' | 'admin'
 
+export interface AlertPreferences {
+  inAppNotifications: boolean
+  emailAlerts: boolean
+}
+
 export interface AuthUser {
   id: string
   name: string
   email: string
   role: AuthUserRole
   isActive: boolean
+  alertPreferences: AlertPreferences
   /** ISO date string returned by JSON serialization of the backend Date. */
   createdAt: string
 }

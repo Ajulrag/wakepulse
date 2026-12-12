@@ -7,6 +7,7 @@ import {
     logout,
     register,
     resetPassword,
+    updateAlertPreferences,
 } from "../controllers/auth.controller.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
 import {
@@ -26,6 +27,11 @@ router.get(
     "/me",
     requireAuth,
     getCurrentUser,
+);
+router.patch(
+    "/preferences",
+    requireAuth,
+    updateAlertPreferences,
 );
 
 export default router;

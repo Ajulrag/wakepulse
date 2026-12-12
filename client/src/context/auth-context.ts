@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 import type {
+  AlertPreferences,
   AuthUser,
   LoginCredentials,
   RegisterCredentials,
@@ -17,6 +18,7 @@ export interface AuthContextValue {
   login: (credentials: LoginCredentials) => Promise<AuthUser>
   register: (credentials: RegisterCredentials) => Promise<AuthUser>
   logout: () => Promise<void>
+  updateAlertPreferences: (preferences: Partial<AlertPreferences>) => Promise<AuthUser>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

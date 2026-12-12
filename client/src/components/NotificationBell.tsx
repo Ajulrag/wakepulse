@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  getNotificationInbox,
-  markAllNotificationsRead,
-  markNotificationRead,
-} from '../api/notifications'
+import { getNotificationInbox, markAllNotificationsRead, markNotificationRead } from '../api/notifications'
+import { useAuth } from '../context/useAuth'
 import type { NotificationInbox, UserNotification } from '../types/notification'
 import './NotificationBell.css'
 
@@ -21,6 +18,10 @@ function formatNotificationTime(value: string): string {
 }
 
 export function NotificationBell() {
+  const { state: authState } = useAuth()
+  const inAppAlertsEnabled =
+    authState.status !== 'authenticated' ||
+    authState.user.alertPreferences.inAppNotifications
   const [inbox, setInbox] = useState<NotificationInbox>({
     notifications: [],
     unreadCount: 0,
@@ -196,6 +197,14 @@ export function NotificationBell() {
             </div>
           </header>
 
+          {!inAppAlertsEnabled && (
+            <p className="notification-paused-banner" role="status">
+              In-app alerts are paused.{' '}
+              <Link to="/settings" onClick={() => setIsOpen(false)}>
+                Enable in Settings
+              </Link>
+            </p>
+          )}
           {error && <p className="notification-error" role="alert">{error}</p>}
           {isLoading && <p className="notification-empty" role="status">Loading…</p>}
           {!isLoading && inbox.notifications.length === 0 && !error && (

@@ -282,6 +282,21 @@
   font-weight: 500;
 }
 
+.notification-paused-banner {
+  margin: 0;
+  padding: 9px 16px;
+  border-bottom: 1px solid #eddcb4;
+  color: #7a5c1e;
+  background: #fffaf0;
+  font-size: 11.5px;
+}
+
+.notification-paused-banner a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 .notification-empty,
 .notification-error {
   margin: 0;
@@ -392,6 +407,12 @@ html[data-theme='dark'] .notification-empty,
 html[data-theme='dark'] .notification-item-copy small,
 html[data-theme='dark'] .notification-item-meta time {
   color: #94a3b8;
+}
+
+html[data-theme='dark'] .notification-paused-banner {
+  border-color: rgb(251 191 36 / 28%);
+  color: #fde68a;
+  background: rgb(120 83 18 / 26%);
 }
 
 html[data-theme='dark'] .notification-error {

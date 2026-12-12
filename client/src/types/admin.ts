@@ -89,6 +89,8 @@ export interface AdminPage<T> {
 export interface AdminEmailSettings {
   senderName: string
   senderEmail: string
+  inAppNotificationsEnabled: boolean
+  emailAlertsEnabled: boolean
   smtpConfigured: boolean
   updatedAt: string | null
 }

@@ -9,6 +9,8 @@ export interface UserDocument {
   passwordHash: string;
   role: UserRole;
   isActive: boolean;
+  inAppNotifications?: boolean;
+  emailAlerts?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -112,6 +114,8 @@ export interface AdminEmailSettingsDocument {
   _id?: string;
   senderName: string;
   senderEmail: string;
+  inAppNotificationsEnabled?: boolean;
+  emailAlertsEnabled?: boolean;
   updatedAt: Date;
   updatedBy: ObjectId;
 }

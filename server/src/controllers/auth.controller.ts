@@ -5,9 +5,20 @@ import {
   authCookieOptions,
   AUTH_COOKIE_MAX_AGE
 } from "../config/auth.js";
-import { authenticateUser, registerUser } from "../services/auth.service.js";
+import {
+  authenticateUser,
+  registerUser,
+  toSafeUser,
+  updateUserAlertPreferences,
+} from "../services/auth.service.js";
 import { createSession } from "../services/session.service.js";
-import { loginSchema, registerSchema } from "../validation/auth.js";
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+  updateAlertPreferencesSchema,
+} from "../validation/auth.js";
 import { usersCollection } from "../config/collections.js";
 import { sessionsCollection } from "../config/collections.js";
 import { verifyAccessToken } from "../utils/jwt.js";
@@ -15,10 +26,6 @@ import {
   requestPasswordReset,
   resetPassword as updatePasswordFromReset,
 } from "../services/password-reset.service.js";
-import {
-  forgotPasswordSchema,
-  resetPasswordSchema,
-} from "../validation/auth.js";
 
 export async function register(
   req: Request,
@@ -279,14 +286,7 @@ export async function getCurrentUser(
 
     res.status(200).json({
       success: true,
-      user: {
-        id: user._id?.toString(),
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        isActive: user.isActive,
-        createdAt: user.createdAt,
-      },
+      user: toSafeUser(user),
     });
   } catch (error) {
     console.error("Get current user error:", error);
@@ -294,6 +294,52 @@ export async function getCurrentUser(
     res.status(500).json({
       success: false,
       message: "Unable to retrieve current user",
+    });
+  }
+}
+
+export async function updateAlertPreferences(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  if (!req.auth) {
+    res.status(401).json({
+      success: false,
+      message: "Authentication required",
+    });
+    return;
+  }
+
+  const parsed = updateAlertPreferencesSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid alert preferences",
+      errors: parsed.error.flatten().fieldErrors,
+    });
+    return;
+  }
+
+  try {
+    const user = await updateUserAlertPreferences(req.auth.sub, parsed.data);
+    if (!user) {
+      res.status(404).json({
+        success: false,
+        message: "Account not found",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Alert preferences updated",
+      user,
+    });
+  } catch (error) {
+    console.error("Update alert preferences error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Unable to update alert preferences",
     });
   }
 }

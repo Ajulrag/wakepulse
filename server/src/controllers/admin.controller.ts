@@ -11,12 +11,16 @@ import {
 } from "../services/admin.service.js";
 import {
   getAdminEmailSettings as readAdminEmailSettings,
+  saveAdminAlertSettings,
   saveAdminEmailSettings,
 } from "../services/admin-email-settings.service.js";
 import { sendAdminTestEmail } from "../services/email.service.js";
 import { usersCollection } from "../config/collections.js";
 import { ObjectId } from "mongodb";
-import { adminEmailSettingsSchema } from "../validation/admin-email.js";
+import {
+  adminAlertSettingsSchema,
+  adminEmailSettingsSchema,
+} from "../validation/admin-email.js";
 import { getVisitorAnalytics } from "../services/analytics.service.js";
 import type { UserRole } from "../types/database.js";
 
@@ -345,6 +349,44 @@ export async function putAdminEmailSettings(
     res.status(500).json({
       success: false,
       message: "Unable to save email settings",
+    });
+  }
+}
+
+export async function patchAdminAlertSettings(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  if (!req.auth) {
+    res.status(401).json({
+      success: false,
+      message: "Authentication required",
+    });
+    return;
+  }
+
+  const parsed = adminAlertSettingsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid alert settings",
+      errors: parsed.error.flatten().fieldErrors,
+    });
+    return;
+  }
+
+  try {
+    const settings = await saveAdminAlertSettings(req.auth.sub, parsed.data);
+    res.status(200).json({
+      success: true,
+      message: "Alert settings updated",
+      settings,
+    });
+  } catch (error) {
+    console.error("Update admin alert settings error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Unable to update alert settings",
     });
   }
 }

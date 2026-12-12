@@ -638,6 +638,16 @@
   gap: 24px;
 }
 
+.admin-alert-toggles {
+  border: 1px solid #e7edf2;
+  border-radius: 10px;
+  background: #f9fbfd;
+}
+
+.admin-alert-toggle-row {
+  margin: 0 18px;
+}
+
 .admin-email-form {
   display: grid;
   max-width: 640px;
@@ -916,6 +926,11 @@ html[data-theme='dark'] .admin-filter-select {
 
 html[data-theme='dark'] .admin-email-form label {
   color: #b6c2d2;
+}
+
+html[data-theme='dark'] .admin-alert-toggles {
+  border-color: #2b3c52;
+  background: #131f30;
 }
 
 html[data-theme='dark'] .admin-email-help {

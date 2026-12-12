@@ -55,3 +55,19 @@ export const resetPasswordSchema = z.object({
 });
 
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+export const updateAlertPreferencesSchema = z
+  .object({
+    inAppNotifications: z.boolean().optional(),
+    emailAlerts: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.inAppNotifications !== undefined || value.emailAlerts !== undefined,
+    { message: "At least one alert preference must be provided" },
+  );
+
+export type UpdateAlertPreferencesInput = z.infer<
+  typeof updateAlertPreferencesSchema
+>;

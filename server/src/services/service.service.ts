@@ -21,6 +21,7 @@ import {
   getServiceAlertEvent,
   storeServiceNotification,
 } from "./notification.service.js";
+import { getAdminEmailSettings } from "./admin-email-settings.service.js";
 import { sendServiceAlertEmail } from "./email.service.js";
 
 export type MonitoringWindow =
@@ -30,31 +31,58 @@ export type MonitoringWindow =
 
 const inFlightServiceChecks = new Set<string>();
 
-async function sendServiceAlertToOwner(input: {
+async function dispatchServiceAlerts(input: {
   userId: ObjectId;
+  serviceId: ObjectId;
   serviceName: string;
   event: "service_down" | "service_recovered";
   error: string | null;
   checkedAt: Date;
 }): Promise<void> {
-  try {
-    const owner = await usersCollection().findOne({
-      _id: input.userId,
-    });
-    if (!owner) {
-      throw new Error("SERVICE_OWNER_NOT_FOUND");
-    }
+  const [owner, adminSettings] = await Promise.all([
+    usersCollection().findOne({ _id: input.userId }).catch((err) => {
+      console.error("Unable to load service owner for alerts:", err);
+      return null;
+    }),
+    getAdminEmailSettings().catch((err) => {
+      console.error("Unable to load admin alert settings:", err);
+      return null;
+    }),
+  ]);
 
-    await sendServiceAlertEmail({
+  const inAppEnabled =
+    (adminSettings?.inAppNotificationsEnabled ?? true) &&
+    owner?.inAppNotifications !== false;
+  const emailEnabled =
+    (adminSettings?.emailAlertsEnabled ?? true) &&
+    owner?.emailAlerts !== false;
+
+  if (inAppEnabled) {
+    try {
+      await storeServiceNotification({
+        userId: input.userId,
+        serviceId: input.serviceId,
+        serviceName: input.serviceName,
+        event: input.event,
+        error: input.error,
+        createdAt: input.checkedAt,
+      });
+    } catch (error) {
+      console.error("Unable to save service alert notification:", error);
+    }
+  }
+
+  if (emailEnabled && owner) {
+    void sendServiceAlertEmail({
       email: owner.email,
       name: owner.name,
       serviceName: input.serviceName,
       event: input.event,
       error: input.error,
       checkedAt: input.checkedAt,
+    }).catch((error) => {
+      console.error("Unable to send service alert email:", error);
     });
-  } catch (error) {
-    console.error("Unable to send service alert email:", error);
   }
 }
 
@@ -331,21 +359,9 @@ async function runServiceCheck(
   });
 
   if (alertEvent) {
-    try {
-      await storeServiceNotification({
-        userId: service.userId,
-        serviceId: service._id,
-        serviceName: service.name,
-        event: alertEvent,
-        error: alertEvent === "service_down" ? result.error : null,
-        createdAt: checkedAt,
-      });
-    } catch (error) {
-      console.error("Unable to save service alert notification:", error);
-    }
-
-    void sendServiceAlertToOwner({
+    await dispatchServiceAlerts({
       userId: service.userId,
+      serviceId: service._id,
       serviceName: service.name,
       event: alertEvent,
       error: alertEvent === "service_down" ? result.error : null,

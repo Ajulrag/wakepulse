@@ -1,8 +1,17 @@
 import type { UserDocument } from "../types/database.js";
 import { usersCollection } from "../config/collections.js";
 import { comparePassword, hashPassword } from "../utils/password.js";
-import type { RegisterInput, LoginInput } from "../validation/auth.js";
+import type {
+  RegisterInput,
+  LoginInput,
+  UpdateAlertPreferencesInput,
+} from "../validation/auth.js";
 import { ObjectId } from "mongodb";
+
+export interface AlertPreferences {
+  inAppNotifications: boolean;
+  emailAlerts: boolean;
+}
 
 export interface SafeUser {
   id: string;
@@ -10,7 +19,27 @@ export interface SafeUser {
   email: string;
   role: UserDocument["role"];
   isActive: boolean;
+  alertPreferences: AlertPreferences;
   createdAt: Date;
+}
+
+export function toSafeUser(user: UserDocument): SafeUser {
+  if (!user._id) {
+    throw new Error("INVALID_USER_ID");
+  }
+
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isActive: user.isActive,
+    alertPreferences: {
+      inAppNotifications: user.inAppNotifications !== false,
+      emailAlerts: user.emailAlerts !== false,
+    },
+    createdAt: user.createdAt,
+  };
 }
 
 export async function registerUser(
@@ -36,20 +65,15 @@ export async function registerUser(
     passwordHash,
     role: "user",
     isActive: true,
+    inAppNotifications: true,
+    emailAlerts: true,
     createdAt: now,
     updatedAt: now,
   };
 
   const result = await users.insertOne(user);
 
-  return {
-    id: result.insertedId.toString(),
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    isActive: user.isActive,
-    createdAt: user.createdAt,
-  };
+  return toSafeUser({ ...user, _id: result.insertedId });
 }
 
 export async function authenticateUser(
@@ -78,16 +102,37 @@ export async function authenticateUser(
     throw new Error("INVALID_CREDENTIALS");
   }
 
-  if (!user._id) {
+  return toSafeUser(user);
+}
+
+export async function updateUserAlertPreferences(
+  userId: string,
+  input: UpdateAlertPreferencesInput,
+): Promise<SafeUser | null> {
+  if (!ObjectId.isValid(userId)) {
     throw new Error("INVALID_USER_ID");
   }
 
-  return {
-    id: user._id.toString(),
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    isActive: user.isActive,
-    createdAt: user.createdAt,
+  const updates: Partial<UserDocument> = {
+    updatedAt: new Date(),
   };
+
+  if (input.inAppNotifications !== undefined) {
+    updates.inAppNotifications = input.inAppNotifications;
+  }
+  if (input.emailAlerts !== undefined) {
+    updates.emailAlerts = input.emailAlerts;
+  }
+
+  const updated = await usersCollection().findOneAndUpdate(
+    { _id: new ObjectId(userId) },
+    { $set: updates },
+    { returnDocument: "after" },
+  );
+
+  if (!updated) {
+    return null;
+  }
+
+  return toSafeUser(updated);
 }

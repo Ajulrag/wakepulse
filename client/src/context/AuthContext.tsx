@@ -11,10 +11,15 @@ import {
   loginUser,
   logoutUser,
   registerUser,
+  updateAlertPreferencesRequest,
 } from '../api/auth'
 import { ApiRequestError } from '../api/request'
 import { AuthContext, type AuthState } from './auth-context'
-import type { LoginCredentials, RegisterCredentials } from '../types/auth'
+import type {
+  AlertPreferences,
+  LoginCredentials,
+  RegisterCredentials,
+} from '../types/auth'
 
 interface AuthProviderProps {
   children: ReactNode
@@ -160,9 +165,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, [])
 
+  const updateAlertPreferences = useCallback(
+    async (preferences: Partial<AlertPreferences>) => {
+      const user = await updateAlertPreferencesRequest(preferences)
+      setState({ status: 'authenticated', user })
+      return user
+    },
+    [],
+  )
+
   const value = useMemo(
-    () => ({ state, refreshUser, login, register, logout }),
-    [state, refreshUser, login, register, logout],
+    () => ({
+      state,
+      refreshUser,
+      login,
+      register,
+      logout,
+      updateAlertPreferences,
+    }),
+    [state, refreshUser, login, register, logout, updateAlertPreferences],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
