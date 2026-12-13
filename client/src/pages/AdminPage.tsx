@@ -20,6 +20,7 @@ import {
   AdminPlatformChecksChart,
   AdminVisitorAnalyticsChart,
 } from '../components/AdminAnalyticsCharts'
+import { AdminLiveTab } from '../components/AdminLiveTab'
 import { useAuth } from '../context/useAuth'
 import type {
   AdminDashboardData,
@@ -32,7 +33,7 @@ import type {
 import '../App.css'
 import './AdminPage.css'
 
-type AdminTab = 'overview' | 'users' | 'services' | 'analytics' | 'email'
+type AdminTab = 'live' | 'overview' | 'users' | 'services' | 'analytics' | 'email'
 type UserSortColumn = 'name' | 'role' | 'isActive' | 'createdAt'
 type ServiceSortColumn = 'name' | 'ownerName' | 'status' | 'enabled' | 'lastCheckedAt'
 type SortDirection = 'asc' | 'desc'
@@ -182,6 +183,10 @@ export function AdminPage() {
   }
 
   useEffect(() => {
+    if (tab === 'live') {
+      return
+    }
+
     const controller = new AbortController()
 
     const load = async () => {
@@ -329,6 +334,7 @@ export function AdminPage() {
 
   const pageTitle = useMemo(
     () => ({
+      live: 'Live monitor',
       overview: 'Overview',
       users: 'Users & accounts',
       services: 'Services',
@@ -461,6 +467,7 @@ export function AdminPage() {
 
   const tabs: Array<{ id: AdminTab; label: string }> = [
     { id: 'overview', label: 'Overview' },
+    { id: 'live', label: 'Live monitor' },
     { id: 'users', label: 'Users & accounts' },
     { id: 'services', label: 'Services' },
     { id: 'analytics', label: 'Visitor analytics' },
@@ -498,10 +505,13 @@ export function AdminPage() {
                 setTab(item.id)
                 setPage(1)
                 setSearch('')
-                setLoading(true)
+                setLoading(item.id !== 'live')
                 setError('')
               }}
             >
+              {item.id === 'live' && (
+                <span className="admin-tab-live-dot" aria-hidden="true" />
+              )}
               {item.label}
             </button>
           ))}
@@ -520,6 +530,10 @@ export function AdminPage() {
           <div className="admin-loading" role="status" aria-live="polite">
             Loading {pageTitle.toLowerCase()}…
           </div>
+        )}
+
+        {tab === 'live' && (
+          <AdminLiveTab onAuthError={() => void refreshUser()} />
         )}
 
         {!loading && tab === 'overview' && dashboard && (

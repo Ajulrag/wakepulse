@@ -79,6 +79,9 @@
 }
 
 .admin-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   min-height: 38px;
   padding: 0 15px;
   border: 0;
@@ -89,6 +92,76 @@
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.admin-tab-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgb(16 185 129 / 20%);
+}
+
+.admin-live-stack {
+  display: grid;
+  gap: 18px;
+}
+
+.admin-live-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid #e7ecf2;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.admin-live-status-group,
+.admin-live-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.admin-live-pill--stream {
+  color: #0b7a5e;
+  background: #e6f8f2;
+}
+
+.admin-live-pill--polling {
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.admin-live-pill--paused {
+  color: #64748b;
+  background: #f1f5f9;
+}
+
+.admin-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.admin-live-updated {
+  color: #7b8797;
+  font-size: 12px;
 }
 
 .admin-tab:hover {
@@ -871,9 +944,29 @@ html[data-theme='dark'] .admin-page-heading,
 html[data-theme='dark'] .admin-tabs,
 html[data-theme='dark'] .admin-metric-card,
 html[data-theme='dark'] .admin-panel,
+html[data-theme='dark'] .admin-live-toolbar,
 html[data-theme='dark'] .admin-loading {
   border-color: #2a384b;
   background-color: #172235;
+}
+
+html[data-theme='dark'] .admin-live-pill--stream {
+  color: #6ee7b7;
+  background: rgb(16 185 129 / 16%);
+}
+
+html[data-theme='dark'] .admin-live-pill--polling {
+  color: #93c5fd;
+  background: rgb(59 130 246 / 18%);
+}
+
+html[data-theme='dark'] .admin-live-pill--paused {
+  color: #cbd5e1;
+  background: rgb(148 163 184 / 16%);
+}
+
+html[data-theme='dark'] .admin-live-updated {
+  color: #9aa8bb;
 }
 
 html[data-theme='dark'] .admin-page-heading {

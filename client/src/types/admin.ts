@@ -94,3 +94,80 @@ export interface AdminEmailSettings {
   smtpConfigured: boolean
   updatedAt: string | null
 }
+
+export interface AdminLiveBreakdownItem {
+  label: string
+  count: number
+}
+
+export interface AdminLiveVisitor {
+  visitorId: string
+  isOnline: boolean
+  isRecentlyActive: boolean
+  isAuthenticated: boolean
+  userId: string | null
+  userName: string | null
+  userEmail: string | null
+  userRole: 'user' | 'admin' | null
+  currentPath: string
+  pathsVisited: string[]
+  pageViewsCount: number
+  deviceType: 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown'
+  browser: string
+  os: string
+  referrer: string | null
+  timezone: string | null
+  language: string | null
+  screen: string | null
+  ipAddress: string | null
+  firstSeenAt: string
+  lastSeenAt: string
+}
+
+export interface AdminLiveAuthSession {
+  id: string
+  userId: string
+  userName: string
+  userEmail: string
+  userRole: 'user' | 'admin'
+  isCurrentSession: boolean
+  isOnlineNow: boolean
+  createdAt: string
+  lastUsedAt: string
+  expiresAt: string
+}
+
+export interface AdminLiveCheckItem {
+  id: string
+  serviceId: string
+  serviceName: string
+  ownerName: string
+  status: 'success' | 'failed' | 'timeout' | 'error'
+  statusCode: number | null
+  responseTime: number | null
+  error: string | null
+  checkedAt: string
+}
+
+export interface AdminLiveSnapshot {
+  generatedAt: string
+  onlineCount: number
+  onlineSignedInCount: number
+  onlineGuestCount: number
+  activeLast15mCount: number
+  activeAuthSessionsCount: number
+  activePages: AdminLiveBreakdownItem[]
+  deviceBreakdown: AdminLiveBreakdownItem[]
+  browserBreakdown: AdminLiveBreakdownItem[]
+  osBreakdown: AdminLiveBreakdownItem[]
+  referrerBreakdown: AdminLiveBreakdownItem[]
+  visitors: AdminLiveVisitor[]
+  authSessions: AdminLiveAuthSession[]
+  monitoringPulse: {
+    checksLast1m: number
+    checksLast5m: number
+    checksLast1h: number
+    failedLast5m: number
+    recentChecks: AdminLiveCheckItem[]
+  }
+}

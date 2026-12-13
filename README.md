@@ -39,7 +39,7 @@ WakePulse is a service monitoring and keep-alive platform that periodically send
 - Dashboard summaries and recent activity views
 - Monitoring history and workspace settings pages
 - Role-protected admin console for account access, service management, and visitor analytics
-- Anonymous, session-based page-view analytics with automatic 90-day event expiry
+- Session-based page-view analytics and real-time admin live monitoring with 90-day expiry
 - In-app service alerts and recovery emails with admin-managed sender identity
 - Dockerized deployment configuration using MongoDB Atlas, Nginx, and Caddy-managed HTTPS
 
@@ -127,10 +127,11 @@ admin console. Role changes take effect on the next API request.
 The admin console is available at `/admin` to active admins. It can review and
 suspend user accounts, grant or remove admin roles, inspect all monitored
 services, pause or resume monitoring, and remove services with their check
-history. Visitor analytics count normalized page views and anonymous browser
-sessions only; IP addresses, account identities, and URL query strings are not
-stored. Visitor events are automatically deleted after 90 days, and browsers
-that send Do Not Track are not counted.
+history. Visitor page-view analytics count normalized page paths and anonymous browser
+sessions without storing URL query strings. For the Admin Live Monitor,
+active visitor presence records store device/browser metadata, timezone,
+referrer hostnames, IP addresses, and linked signed-in identities with
+automatic 90-day expiry. Browsers that send Do Not Track are excluded.
 
 ### Service alerts
 

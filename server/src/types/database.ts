@@ -119,3 +119,22 @@ export interface AdminEmailSettingsDocument {
   updatedAt: Date;
   updatedBy: ObjectId;
 }
+
+export interface VisitorSessionDocument {
+  _id?: ObjectId;
+  visitorId: string;
+  userId: ObjectId | null;
+  currentPath: string;
+  pathsVisited: string[];
+  pageViewsCount: number;
+  deviceType: "desktop" | "mobile" | "tablet" | "bot" | "unknown";
+  browser: string;
+  os: string;
+  referrer: string | null;
+  timezone: string | null;
+  language: string | null;
+  screen: string | null;
+  ipAddress: string | null;
+  firstSeenAt: Date;
+  lastSeenAt: Date;
+}

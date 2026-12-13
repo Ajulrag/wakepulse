@@ -11,6 +11,7 @@ import type {
   PageViewDocument,
   NotificationDocument,
   AdminEmailSettingsDocument,
+  VisitorSessionDocument,
 } from "../types/database.js";
 
 export function usersCollection(): Collection<UserDocument> {
@@ -43,4 +44,8 @@ export function notificationsCollection(): Collection<NotificationDocument> {
 
 export function adminEmailSettingsCollection(): Collection<AdminEmailSettingsDocument> {
   return getDatabase().collection<AdminEmailSettingsDocument>("admin_email_settings");
+}
+
+export function visitorSessionsCollection(): Collection<VisitorSessionDocument> {
+  return getDatabase().collection<VisitorSessionDocument>("visitor_sessions");
 }

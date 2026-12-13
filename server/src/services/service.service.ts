@@ -23,6 +23,7 @@ import {
 } from "./notification.service.js";
 import { getAdminEmailSettings } from "./admin-email-settings.service.js";
 import { sendServiceAlertEmail } from "./email.service.js";
+import { notifyLiveSubscribers } from "./live-events.service.js";
 
 export type MonitoringWindow =
   | "24h"
@@ -357,6 +358,8 @@ async function runServiceCheck(
     checkedAt,
     createdAt: checkedAt,
   });
+
+  notifyLiveSubscribers();
 
   if (alertEvent) {
     await dispatchServiceAlerts({

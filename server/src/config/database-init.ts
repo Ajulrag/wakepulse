@@ -6,6 +6,7 @@ import {
   passwordResetsCollection,
   pageViewsCollection,
   notificationsCollection,
+  visitorSessionsCollection,
 } from "./collections.js";
 
 export async function initializeDatabase(): Promise<void> {
@@ -86,6 +87,16 @@ export async function initializeDatabase(): Promise<void> {
     readAt: 1,
     createdAt: -1,
   });
+
+  await visitorSessionsCollection().createIndex(
+    { visitorId: 1 },
+    { unique: true },
+  );
+
+  await visitorSessionsCollection().createIndex(
+    { lastSeenAt: 1 },
+    { expireAfterSeconds: 60 * 60 * 24 * 90 },
+  );
 
   console.log("WakePulse database indexes initialized");
 }

@@ -3,9 +3,12 @@ import { ObjectId } from "mongodb";
 import {
   checkLogsCollection,
   servicesCollection,
+  sessionsCollection,
   usersCollection,
+  visitorSessionsCollection,
 } from "../config/collections.js";
 import type {
+  CheckLogDocument,
   ServiceDocument,
   UserDocument,
   UserRole,
@@ -567,4 +570,349 @@ export async function getAdminMonitoringAnalytics(
       offline: entry.offline,
     })),
   };
+}
+
+export interface AdminLiveVisitor {
+  visitorId: string;
+  isOnline: boolean;
+  isRecentlyActive: boolean;
+  isAuthenticated: boolean;
+  userId: string | null;
+  userName: string | null;
+  userEmail: string | null;
+  userRole: UserRole | null;
+  currentPath: string;
+  pathsVisited: string[];
+  pageViewsCount: number;
+  deviceType: "desktop" | "mobile" | "tablet" | "bot" | "unknown";
+  browser: string;
+  os: string;
+  referrer: string | null;
+  timezone: string | null;
+  language: string | null;
+  screen: string | null;
+  ipAddress: string | null;
+  firstSeenAt: Date;
+  lastSeenAt: Date;
+}
+
+export interface AdminLiveAuthSession {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userRole: UserRole;
+  isCurrentSession: boolean;
+  isOnlineNow: boolean;
+  createdAt: Date;
+  lastUsedAt: Date;
+  expiresAt: Date;
+}
+
+export interface AdminLiveCheckItem {
+  id: string;
+  serviceId: string;
+  serviceName: string;
+  ownerName: string;
+  status: CheckLogDocument["status"];
+  statusCode: number | null;
+  responseTime: number | null;
+  error: string | null;
+  checkedAt: Date;
+}
+
+export interface AdminLiveBreakdownItem {
+  label: string;
+  count: number;
+}
+
+export interface AdminLiveSnapshot {
+  generatedAt: Date;
+  onlineCount: number;
+  onlineSignedInCount: number;
+  onlineGuestCount: number;
+  activeLast15mCount: number;
+  activeAuthSessionsCount: number;
+  activePages: AdminLiveBreakdownItem[];
+  deviceBreakdown: AdminLiveBreakdownItem[];
+  browserBreakdown: AdminLiveBreakdownItem[];
+  osBreakdown: AdminLiveBreakdownItem[];
+  referrerBreakdown: AdminLiveBreakdownItem[];
+  visitors: AdminLiveVisitor[];
+  authSessions: AdminLiveAuthSession[];
+  monitoringPulse: {
+    checksLast1m: number;
+    checksLast5m: number;
+    checksLast1h: number;
+    failedLast5m: number;
+    recentChecks: AdminLiveCheckItem[];
+  };
+}
+
+function toBreakdown(
+  counts: Map<string, number>,
+  limit = 6,
+): AdminLiveBreakdownItem[] {
+  return Array.from(counts.entries())
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .slice(0, limit);
+}
+
+export async function getAdminLiveSnapshot(
+  currentTokenId?: string,
+): Promise<AdminLiveSnapshot> {
+  const now = new Date();
+  const twoMinutesAgo = new Date(now.getTime() - 2 * 60 * 1000);
+  const fifteenMinutesAgo = new Date(now.getTime() - 15 * 60 * 1000);
+  const oneMinuteAgo = new Date(now.getTime() - 60 * 1000);
+  const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+  const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+  const [
+    recentVisitors,
+    recent24hSessions,
+    activeSessions,
+    checksLast1m,
+    checksLast5m,
+    checksLast1h,
+    failedLast5m,
+    recentCheckLogs,
+  ] = await Promise.all([
+    visitorSessionsCollection()
+      .find({})
+      .sort({ lastSeenAt: -1 })
+      .limit(60)
+      .toArray(),
+    visitorSessionsCollection()
+      .find({ lastSeenAt: { $gte: twentyFourHoursAgo } })
+      .limit(500)
+      .toArray(),
+    sessionsCollection()
+      .find({ expiresAt: { $gt: now } })
+      .sort({ lastUsedAt: -1 })
+      .limit(50)
+      .toArray(),
+    checkLogsCollection().countDocuments({ checkedAt: { $gte: oneMinuteAgo } }),
+    checkLogsCollection().countDocuments({ checkedAt: { $gte: fiveMinutesAgo } }),
+    checkLogsCollection().countDocuments({ checkedAt: { $gte: oneHourAgo } }),
+    checkLogsCollection().countDocuments({
+      checkedAt: { $gte: fiveMinutesAgo },
+      status: { $ne: "success" },
+    }),
+    checkLogsCollection()
+      .find({})
+      .sort({ checkedAt: -1 })
+      .limit(12)
+      .toArray(),
+  ]);
+
+  const userIds = new Map<string, ObjectId>();
+  for (const visitor of recentVisitors) {
+    if (visitor.userId) {
+      userIds.set(visitor.userId.toString(), visitor.userId);
+    }
+  }
+  for (const session of activeSessions) {
+    userIds.set(session.userId.toString(), session.userId);
+  }
+  for (const check of recentCheckLogs) {
+    userIds.set(check.userId.toString(), check.userId);
+  }
+
+  const serviceIds = Array.from(
+    new Map(
+      recentCheckLogs.map((check) => [
+        check.serviceId.toString(),
+        check.serviceId,
+      ]),
+    ).values(),
+  );
+
+  const [usersList, servicesList] = await Promise.all([
+    userIds.size > 0
+      ? usersCollection()
+          .find({ _id: { $in: Array.from(userIds.values()) } })
+          .toArray()
+      : Promise.resolve([]),
+    serviceIds.length > 0
+      ? servicesCollection()
+          .find({ _id: { $in: serviceIds } })
+          .toArray()
+      : Promise.resolve([]),
+  ]);
+
+  const userById = new Map(
+    usersList
+      .filter((u): u is UserDocument & { _id: ObjectId } => Boolean(u._id))
+      .map((u) => [u._id.toString(), u]),
+  );
+  const serviceById = new Map(
+    servicesList
+      .filter((s): s is ServiceDocument & { _id: ObjectId } => Boolean(s._id))
+      .map((s) => [s._id.toString(), s]),
+  );
+
+  let onlineCount = 0;
+  let onlineSignedInCount = 0;
+  let onlineGuestCount = 0;
+  let activeLast15mCount = 0;
+  const activePageCounts = new Map<string, number>();
+
+  const visitors: AdminLiveVisitor[] = recentVisitors.map((visitor) => {
+    const isOnline = visitor.lastSeenAt >= twoMinutesAgo;
+    const isRecentlyActive = visitor.lastSeenAt >= fifteenMinutesAgo;
+    const owner = visitor.userId
+      ? userById.get(visitor.userId.toString()) ?? null
+      : null;
+
+    if (isOnline) {
+      onlineCount += 1;
+      if (owner) {
+        onlineSignedInCount += 1;
+      } else {
+        onlineGuestCount += 1;
+      }
+      activePageCounts.set(
+        visitor.currentPath,
+        (activePageCounts.get(visitor.currentPath) ?? 0) + 1,
+      );
+    }
+
+    if (isRecentlyActive) {
+      activeLast15mCount += 1;
+    }
+
+    return {
+      visitorId: visitor.visitorId,
+      isOnline,
+      isRecentlyActive,
+      isAuthenticated: Boolean(owner),
+      userId: owner?._id?.toString() ?? null,
+      userName: owner?.name ?? null,
+      userEmail: owner?.email ?? null,
+      userRole: owner?.role ?? null,
+      currentPath: visitor.currentPath,
+      pathsVisited: visitor.pathsVisited,
+      pageViewsCount: visitor.pageViewsCount,
+      deviceType: visitor.deviceType,
+      browser: visitor.browser,
+      os: visitor.os,
+      referrer: visitor.referrer,
+      timezone: visitor.timezone,
+      language: visitor.language,
+      screen: visitor.screen,
+      ipAddress: visitor.ipAddress,
+      firstSeenAt: visitor.firstSeenAt,
+      lastSeenAt: visitor.lastSeenAt,
+    };
+  });
+
+  const deviceCounts = new Map<string, number>();
+  const browserCounts = new Map<string, number>();
+  const osCounts = new Map<string, number>();
+  const referrerCounts = new Map<string, number>();
+
+  for (const session of recent24hSessions) {
+    deviceCounts.set(
+      session.deviceType,
+      (deviceCounts.get(session.deviceType) ?? 0) + 1,
+    );
+    browserCounts.set(
+      session.browser,
+      (browserCounts.get(session.browser) ?? 0) + 1,
+    );
+    osCounts.set(session.os, (osCounts.get(session.os) ?? 0) + 1);
+    const refLabel = session.referrer || "Direct";
+    referrerCounts.set(refLabel, (referrerCounts.get(refLabel) ?? 0) + 1);
+  }
+
+  const authSessions: AdminLiveAuthSession[] = activeSessions
+    .map((session) => {
+      const owner = userById.get(session.userId.toString());
+      if (!session._id || !owner) {
+        return null;
+      }
+      return {
+        id: session._id.toString(),
+        userId: session.userId.toString(),
+        userName: owner.name,
+        userEmail: owner.email,
+        userRole: owner.role,
+        isCurrentSession: Boolean(
+          currentTokenId && session.tokenId === currentTokenId,
+        ),
+        isOnlineNow: session.lastUsedAt >= twoMinutesAgo,
+        createdAt: session.createdAt,
+        lastUsedAt: session.lastUsedAt,
+        expiresAt: session.expiresAt,
+      };
+    })
+    .filter((item): item is AdminLiveAuthSession => item !== null);
+
+  const recentChecks: AdminLiveCheckItem[] = recentCheckLogs
+    .filter((check): check is CheckLogDocument & { _id: ObjectId } =>
+      Boolean(check._id),
+    )
+    .map((check) => {
+      const service = serviceById.get(check.serviceId.toString());
+      const owner = userById.get(check.userId.toString());
+      return {
+        id: check._id.toString(),
+        serviceId: check.serviceId.toString(),
+        serviceName: service?.name ?? "Deleted service",
+        ownerName: owner?.name ?? "Unknown user",
+        status: check.status,
+        statusCode: check.statusCode,
+        responseTime: check.responseTime,
+        error: check.error,
+        checkedAt: check.checkedAt,
+      };
+    });
+
+  return {
+    generatedAt: now,
+    onlineCount,
+    onlineSignedInCount,
+    onlineGuestCount,
+    activeLast15mCount,
+    activeAuthSessionsCount: authSessions.length,
+    activePages: toBreakdown(activePageCounts, 8),
+    deviceBreakdown: toBreakdown(deviceCounts, 6),
+    browserBreakdown: toBreakdown(browserCounts, 6),
+    osBreakdown: toBreakdown(osCounts, 6),
+    referrerBreakdown: toBreakdown(referrerCounts, 6),
+    visitors,
+    authSessions,
+    monitoringPulse: {
+      checksLast1m,
+      checksLast5m,
+      checksLast1h,
+      failedLast5m,
+      recentChecks,
+    },
+  };
+}
+
+export async function revokeAdminSession(
+  currentTokenId: string | undefined,
+  sessionId: string,
+): Promise<"revoked" | "not-found" | "self"> {
+  if (!ObjectId.isValid(sessionId)) {
+    return "not-found";
+  }
+
+  const id = new ObjectId(sessionId);
+  const target = await sessionsCollection().findOne({ _id: id });
+  if (!target) {
+    return "not-found";
+  }
+
+  if (currentTokenId && target.tokenId === currentTokenId) {
+    return "self";
+  }
+
+  const deleted = await sessionsCollection().deleteOne({ _id: id });
+  return deleted.deletedCount > 0 ? "revoked" : "not-found";
 }

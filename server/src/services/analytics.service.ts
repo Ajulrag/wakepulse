@@ -1,4 +1,9 @@
-import { pageViewsCollection } from "../config/collections.js";
+import { ObjectId } from "mongodb";
+import {
+  pageViewsCollection,
+  visitorSessionsCollection,
+} from "../config/collections.js";
+import type { DeviceType } from "../utils/user-agent.js";
 
 export interface VisitorAnalytics {
   days: number;
@@ -6,6 +11,21 @@ export interface VisitorAnalytics {
   uniqueVisitors: number;
   daily: Array<{ date: string; pageViews: number; visitors: number }>;
   topPages: Array<{ path: string; pageViews: number }>;
+}
+
+export interface VisitorPresenceInput {
+  visitorId: string;
+  userId: ObjectId | null;
+  path: string;
+  deviceType: DeviceType;
+  browser: string;
+  os: string;
+  referrer: string | null;
+  timezone: string | null;
+  language: string | null;
+  screen: string | null;
+  ipAddress: string | null;
+  incrementPageView: boolean;
 }
 
 export async function recordPageView(
@@ -19,6 +39,61 @@ export async function recordPageView(
     date: now.toISOString().slice(0, 10),
     createdAt: now,
   });
+}
+
+export async function upsertVisitorPresence(
+  input: VisitorPresenceInput,
+): Promise<void> {
+  const now = new Date();
+  const existing = await visitorSessionsCollection().findOne({
+    visitorId: input.visitorId,
+  });
+
+  if (!existing) {
+    await visitorSessionsCollection().insertOne({
+      visitorId: input.visitorId,
+      userId: input.userId,
+      currentPath: input.path,
+      pathsVisited: [input.path],
+      pageViewsCount: input.incrementPageView ? 1 : 0,
+      deviceType: input.deviceType,
+      browser: input.browser,
+      os: input.os,
+      referrer: input.referrer,
+      timezone: input.timezone,
+      language: input.language,
+      screen: input.screen,
+      ipAddress: input.ipAddress,
+      firstSeenAt: now,
+      lastSeenAt: now,
+    });
+    return;
+  }
+
+  const nextPaths = existing.pathsVisited.includes(input.path)
+    ? existing.pathsVisited
+    : [...existing.pathsVisited.slice(-9), input.path];
+
+  await visitorSessionsCollection().updateOne(
+    { _id: existing._id },
+    {
+      $set: {
+        userId: input.userId ?? existing.userId,
+        currentPath: input.path,
+        pathsVisited: nextPaths,
+        deviceType: input.deviceType,
+        browser: input.browser,
+        os: input.os,
+        referrer: existing.referrer ?? input.referrer,
+        timezone: input.timezone ?? existing.timezone,
+        language: input.language ?? existing.language,
+        screen: input.screen ?? existing.screen,
+        ipAddress: input.ipAddress ?? existing.ipAddress,
+        lastSeenAt: now,
+      },
+      ...(input.incrementPageView ? { $inc: { pageViewsCount: 1 } } : {}),
+    },
+  );
 }
 
 export async function getVisitorAnalytics(
@@ -119,15 +194,32 @@ export async function getVisitorAnalytics(
   };
 }
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isValidVisitorId(visitorId: unknown): visitorId is string {
+  return typeof visitorId === "string" && UUID_REGEX.test(visitorId);
+}
+
+export function isValidHeartbeat(
+  visitorId: unknown,
+  path: unknown,
+): visitorId is string {
+  return (
+    isValidVisitorId(visitorId) &&
+    typeof path === "string" &&
+    path.length <= 200 &&
+    /^\/[a-zA-Z0-9/_:-]*$/.test(path) &&
+    !path.startsWith("/api")
+  );
+}
+
 export function isValidPageView(
   visitorId: unknown,
   path: unknown,
 ): visitorId is string {
   return (
-    typeof visitorId === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      visitorId,
-    ) &&
+    isValidVisitorId(visitorId) &&
     typeof path === "string" &&
     path.length <= 200 &&
     /^\/[a-zA-Z0-9/_:-]*$/.test(path) &&
@@ -135,4 +227,3 @@ export function isValidPageView(
     !path.startsWith("/api")
   );
 }
-

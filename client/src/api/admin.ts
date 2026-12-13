@@ -1,6 +1,7 @@
 import { ApiRequestError, requestJson } from './request'
 import type {
   AdminDashboardData,
+  AdminLiveSnapshot,
   AdminMonitoringAnalytics,
   AdminOverview,
   AdminPage,
@@ -326,14 +327,63 @@ export async function sendAdminTestEmail(): Promise<void> {
   )
 }
 
-export async function trackPageView(
-  visitorId: string,
-  path: string,
-): Promise<void> {
+export interface VisitorMetaPayload {
+  visitorId: string
+  path: string
+  referrer?: string | null
+  timezone?: string | null
+  language?: string | null
+  screen?: string | null
+}
+
+export async function trackPageView(payload: VisitorMetaPayload): Promise<void> {
   requireRecord(
     await requestJson('/api/analytics/page-view', {
       method: 'POST',
-      body: JSON.stringify({ visitorId, path }),
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export async function sendVisitorHeartbeat(
+  payload: VisitorMetaPayload,
+): Promise<void> {
+  requireRecord(
+    await requestJson('/api/analytics/heartbeat', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export function isLiveSnapshot(value: unknown): value is AdminLiveSnapshot {
+  return (
+    isRecord(value) &&
+    typeof value.generatedAt === 'string' &&
+    typeof value.onlineCount === 'number' &&
+    typeof value.activeLast15mCount === 'number' &&
+    Array.isArray(value.visitors) &&
+    Array.isArray(value.authSessions) &&
+    isRecord(value.monitoringPulse)
+  )
+}
+
+export async function getAdminLiveSnapshot(
+  signal?: AbortSignal,
+): Promise<AdminLiveSnapshot> {
+  const record = requireRecord(
+    await requestJson('/api/admin/live', { signal }),
+  )
+  if (!isLiveSnapshot(record.live)) {
+    throw invalidResponse()
+  }
+  return record.live
+}
+
+export async function revokeAdminSession(sessionId: string): Promise<void> {
+  requireRecord(
+    await requestJson(`/api/admin/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
     }),
   )
 }

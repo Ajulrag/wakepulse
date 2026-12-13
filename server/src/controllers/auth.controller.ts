@@ -26,6 +26,7 @@ import {
   requestPasswordReset,
   resetPassword as updatePasswordFromReset,
 } from "../services/password-reset.service.js";
+import { notifyLiveSubscribers } from "../services/live-events.service.js";
 
 export async function register(
   req: Request,
@@ -59,6 +60,8 @@ export async function register(
         maxAge: AUTH_COOKIE_MAX_AGE,
       },
     );
+
+    notifyLiveSubscribers();
 
     res.status(201).json({
       success: true,
@@ -131,6 +134,8 @@ export async function login(
         maxAge: AUTH_COOKIE_MAX_AGE,
       },
     );
+
+    notifyLiveSubscribers();
 
     res.status(200).json({
       success: true,
@@ -368,6 +373,8 @@ export async function logout(
       AUTH_COOKIE_NAME,
       authCookieOptions,
     );
+
+    notifyLiveSubscribers();
 
     res.status(200).json({
       success: true,

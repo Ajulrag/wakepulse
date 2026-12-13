@@ -2,13 +2,19 @@ import type { Request, Response } from "express";
 
 import {
   deleteAdminService,
+  getAdminLiveSnapshot,
   getAdminMonitoringAnalytics,
   getAdminOverview,
   listAdminServices,
   listAdminUsers,
+  revokeAdminSession,
   updateAdminService,
   updateAdminUser,
 } from "../services/admin.service.js";
+import {
+  notifyLiveSubscribers,
+  subscribeLiveUpdates,
+} from "../services/live-events.service.js";
 import {
   getAdminEmailSettings as readAdminEmailSettings,
   saveAdminAlertSettings,
@@ -387,6 +393,122 @@ export async function patchAdminAlertSettings(
     res.status(500).json({
       success: false,
       message: "Unable to update alert settings",
+    });
+  }
+}
+
+export async function getAdminLive(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  try {
+    const live = await getAdminLiveSnapshot(req.auth?.jti);
+    res.status(200).json({ success: true, live });
+  } catch (error) {
+    console.error("Get admin live snapshot error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Unable to load live activity",
+    });
+  }
+}
+
+export async function streamAdminLive(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders?.();
+
+  let closed = false;
+  let sending = false;
+  let queued = false;
+
+  const pushSnapshot = async () => {
+    if (closed) {
+      return;
+    }
+    if (sending) {
+      queued = true;
+      return;
+    }
+    sending = true;
+    try {
+      const live = await getAdminLiveSnapshot(req.auth?.jti);
+      if (!closed) {
+        res.write(`event: live\ndata: ${JSON.stringify({ live })}\n\n`);
+      }
+    } catch (error) {
+      console.error("Admin live SSE push error:", error);
+    } finally {
+      sending = false;
+      if (queued && !closed) {
+        queued = false;
+        void pushSnapshot();
+      }
+    }
+  };
+
+  void pushSnapshot();
+
+  const unsubscribe = subscribeLiveUpdates(() => {
+    void pushSnapshot();
+  });
+
+  const heartbeatInterval = setInterval(() => {
+    if (!closed) {
+      res.write(": ping\n\n");
+    }
+  }, 15_000);
+
+  const periodicRefreshInterval = setInterval(() => {
+    if (!closed) {
+      void pushSnapshot();
+    }
+  }, 10_000);
+
+  req.on("close", () => {
+    closed = true;
+    unsubscribe();
+    clearInterval(heartbeatInterval);
+    clearInterval(periodicRefreshInterval);
+  });
+}
+
+export async function removeAdminSession(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const sessionId = req.params.id;
+  if (typeof sessionId !== "string") {
+    res.status(400).json({ success: false, message: "Invalid session ID" });
+    return;
+  }
+
+  try {
+    const result = await revokeAdminSession(req.auth?.jti, sessionId);
+    if (result === "not-found") {
+      res.status(404).json({ success: false, message: "Session not found" });
+      return;
+    }
+    if (result === "self") {
+      res.status(400).json({
+        success: false,
+        message: "Use Sign out to end your own current session",
+      });
+      return;
+    }
+
+    notifyLiveSubscribers();
+    res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("Revoke admin session error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Unable to revoke session",
     });
   }
 }
